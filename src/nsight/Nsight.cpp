@@ -1,4 +1,5 @@
 #include "ngm/Nsight.hpp"
+#include "ngm/NsightRelease.hpp"
 
 #include "ngm/File.hpp"
 
@@ -426,10 +427,10 @@ NsightOperationResult run_nsight_capture(const NsightInstallation& installation,
         if(options.capture_frame < 2 || options.frame_count < 1 || options.frame_count > 600) {
             throw std::runtime_error("Capture frame must be >= 2 and frame count must be in [1, 600]");
         }
-        if(options.frame_count > 1 &&
-           (installation.capture.version != "2026.3.1.0" || installation.capture.build != "38722833")) {
+        const auto* release = nsight_release(installation.capture.version, installation.capture.build);
+        if(options.frame_count > 1 && (!release || !release->multi_interval)) {
             result.outcome = NsightOutcome::Unavailable;
-            result.message = "Multiple capture intervals are qualified only for Nsight 2026.3.1.0/build 38722833";
+            result.message = "Multiple capture intervals are qualified only for Nsight 2026.3.1.0 or 2026.4.1.0";
             return result;
         }
         const auto target = executable_path(options.executable);
@@ -497,9 +498,10 @@ NsightOperationResult run_nsight_replay(const NsightInstallation& installation, 
     if(!usable_installation(result, installation)) {
         return result;
     }
-    if(installation.replay.version != "2026.3.1.0" || installation.replay.build != "38722833") {
+    const auto* release = nsight_release(installation.replay.version, installation.replay.build);
+    if(!release || !release->replay) {
         result.outcome = NsightOutcome::Unavailable;
-        result.message = "GPU replay completion is qualified only for Nsight 2026.3.1.0/build 38722833";
+        result.message = "GPU replay completion is qualified only for Nsight 2026.3.1.0 or 2026.4.1.0";
         return result;
     }
     if(options.capture_tool_version != installation.replay.version ||
@@ -639,13 +641,10 @@ NsightCppCaptureResult run_nsight_cpp_capture(const NsightInstallation& installa
         return result;
     }
     const auto& cli = installation.cli;
-    const bool profile_20263 = cli.version == "2026.3.1.0" && cli.build == "38722833";
-    const bool profile_20262 = cli.version == "2026.2.0.0" && cli.build == "37991608";
-    if(!cli.path || !cli.help_valid || !matching_tools(cli, installation.capture) ||
-       (!profile_20263 && !profile_20262)) {
+    const auto* release = nsight_release(cli.version, cli.build);
+    if(!cli.path || !cli.help_valid || !matching_tools(cli, installation.capture) || !release) {
         operation.outcome = NsightOutcome::Unavailable;
-        operation.message = "Generate C++ Capture requires a qualified matching 2026.3.1.0/38722833 or "
-                            "2026.2.0.0/37991608 installation";
+        operation.message = "Generate C++ Capture requires a matching qualified Nsight installation";
         return result;
     }
     for(const auto* flag : {"--activity", "--platform", "--exe", "--dir", "--output-dir", "--wait-frames", "--args",
@@ -730,9 +729,9 @@ NsightCppCaptureResult run_nsight_cpp_capture(const NsightInstallation& installa
         }
         const auto project = metadata_files.front().parent_path();
         result.metadata = parse_nsight_cpp_metadata(read_regular_file(metadata_files.front(), 1024U * 1024U));
-        if(result.metadata.nsight_version != (profile_20263 ? "2026.3.1" : "2026.2.0") ||
-           result.metadata.build_id != (profile_20263 ? 38722833U : 37991608U) ||
-           result.metadata.primary_api != "vulkan" || result.metadata.project_filename != project.filename().string()) {
+        if(result.metadata.nsight_version != release->metadata_version ||
+           std::to_string(result.metadata.build_id) != release->build || result.metadata.primary_api != "vulkan" ||
+           result.metadata.project_filename != project.filename().string()) {
             throw std::runtime_error("Generated C++ metadata does not match the selected Vulkan producer/project");
         }
         for(const auto* name : {"CMakeLists.txt", "Resources.h", "Resources00.cpp", "CommandList00.cpp",
@@ -812,11 +811,10 @@ static NsightProfileResult profile_impl(const NsightInstallation& installation, 
     if(!usable_installation(operation, installation))
         return result;
     const auto& cli = installation.cli;
-    if(!cli.path || !cli.help_valid || !matching_tools(cli, installation.capture) ||
-       !((cli.version == "2026.3.1.0" && cli.build == "38722833") ||
-         (cli.version == "2026.2.0.0" && cli.build == "37991608"))) {
+    const auto* release = nsight_release(cli.version, cli.build);
+    if(!cli.path || !cli.help_valid || !matching_tools(cli, installation.capture) || !release) {
         operation.outcome = NsightOutcome::Unavailable;
-        operation.message = "GPU Trace requires matching qualified 2026.3.1.0/38722833 or 2026.2.0.0/37991608 tools";
+        operation.message = "GPU Trace requires matching qualified Nsight tools";
         return result;
     }
     for(const auto* flag :
@@ -918,7 +916,7 @@ static NsightProfileResult profile_impl(const NsightInstallation& installation, 
         regular_file_size(traces.front(), false, maximum_bytes);
         const auto repro =
             parse_profile_reproduction(read_regular_file(metadata.front(), ProfileEvidenceLimits::bytes));
-        if(repro.product_version != cli.version + " (build " + cli.build + ") (public-release)")
+        if(repro.product_version != release->trace_version())
             throw std::runtime_error("GPU Trace producer differs from selected tools");
         const std::string suffix = options.settings.delimiter == "frames" ? " Frames" : " Submits";
         if(repro.settings.at("GPU Clocks") != "Unaltered" ||
@@ -947,9 +945,8 @@ static NsightProfileResult profile_impl(const NsightInstallation& installation, 
             if(interrupted())
                 return result;
             const auto path = metadata.front().parent_path() / file;
-            const auto policy = cli.version == "2026.3.1.0" && cli.build == "38722833"
-                                    ? ProfileTablePolicy::Nsight2026_3RegimeNan
-                                    : ProfileTablePolicy::FiniteOnly;
+            const auto policy =
+                release->regime_nan ? ProfileTablePolicy::AllowRegimeNan : ProfileTablePolicy::FiniteOnly;
             (void)parse_profile_table(read_regular_file(path, ProfileEvidenceLimits::bytes), kind, policy);
             result.tables.emplace(name, path);
         }
@@ -979,9 +976,9 @@ NsightProfileResult run_nsight_profile(const NsightInstallation& installation, c
 }
 
 std::filesystem::path nsight_replay_target(const NsightInstallation& installation) {
-    if(!installation.interface_ready || !installation.replay.path || installation.replay.version != "2026.3.1.0" ||
-       installation.replay.build != "38722833")
-        throw std::invalid_argument("Replay analysis requires qualified matching Nsight 2026.3.1.0/build 38722833");
+    const auto* release = nsight_release(installation.replay.version, installation.replay.build);
+    if(!installation.interface_ready || !installation.replay.path || !release || !release->replay)
+        throw std::invalid_argument("Replay analysis requires qualified matching Nsight 2026.3.1.0 or 2026.4.1.0");
     return executable_path(installation.replay.path->parent_path() / "ngfx-replay.bin");
 }
 

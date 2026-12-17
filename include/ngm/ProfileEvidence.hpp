@@ -36,13 +36,13 @@ struct ProfileTable {
     std::vector<ProfileRow> rows;
 };
 enum class ProfileTableKind { FrameDuration, FrameMetrics, EventDurations, RegimeMetrics };
-enum class ProfileTablePolicy { FiniteOnly, Nsight2026_3RegimeNan };
+enum class ProfileTablePolicy { FiniteOnly, AllowRegimeNan };
 
 // Pure, bounded parsers. Throw NsightEvidenceError. No file access, provenance
 // authentication, unit scaling, event joins, or workload equivalence is inferred.
 // Empty files are rejected. Valid event/regime headers may have zero rows;
 // retain their columns and report missing data explicitly in consumers.
-// The default is finite-only. An explicitly producer-qualified 2026.3 policy
+// The default is finite-only. An explicitly producer-qualified policy
 // preserves only literal regime "nan" tokens as unavailable numeric values.
 ProfileTable parse_profile_table(std::string_view text, ProfileTableKind kind,
                                  ProfileTablePolicy policy = ProfileTablePolicy::FiniteOnly);

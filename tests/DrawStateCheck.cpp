@@ -62,6 +62,29 @@ int main() {
             refused(bad);
         }
         auto input = sources<ngm::CppSource>();
+        const std::string attachments = R"cpp(
+{
+static VkImageView VkImageView_views[2] = {VkImageView_uid_14,VkImageView_uid_22};
+static VkFramebufferCreateInfo VkFramebufferCreateInfo_info[1] = {VkFramebufferCreateInfo{
+VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,nullptr,VkFramebufferCreateFlags(0),
+VkRenderPass_uid_19,2u,VkImageView_views,192u,128u,1u}};
+NV_VK_REPLAY(VulkanReplay_CreateFramebuffer(VkDevice_uid_4,VkFramebufferCreateInfo_info,nullptr,&VkFramebuffer_uid_21));
+}
+)cpp";
+        const auto framebuffer = [&](const std::string& block) {
+            auto result = input;
+            result[1].text =
+                replace(result[1].text, "void CreateResources01() {", "void CreateResources01() {" + block);
+            return result;
+        };
+        require(state(framebuffer(attachments)) == state(input),
+                "literal framebuffer attachment inputs have no recorded state effects");
+        for(const auto& [from, to] :
+            {std::pair{"2u,VkImageView_views", "1u,VkImageView_views"}, std::pair{"192u,128u", "4294967296ull,128u"},
+             std::pair{"192u,128u", "0u,128u"}, std::pair{"VkImageView_uid_14", "&VkImageView_uid_14"},
+             std::pair{"&VkFramebuffer_uid_21", "&VkImageView_uid_22"},
+             std::pair{"nullptr,VkFramebufferCreateFlags", "extension,VkFramebufferCreateFlags"}})
+            refused(framebuffer(replace(attachments, from, to)));
         const auto fixed = state(input);
         require(fixed.at("depth_test").at("value") == true &&
                     fixed.at("depth_compare").at("value") == "VK_COMPARE_OP_GREATER" &&

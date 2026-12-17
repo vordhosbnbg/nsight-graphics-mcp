@@ -46,21 +46,22 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
                                         [](const auto& item) { return item.path.has_value(); });
     const bool desktop = observations.display_present || observations.wayland_display_present;
     const bool capture_ready = storage && tool_paths && desktop;
-    const Json capture{{"available", capture_ready},
-                       {"status", capture_ready ? "prerequisites_observed" : "missing_prerequisites"},
-                       {"reason",
-                        "Implemented asynchronous fresh-process capture. Requires --artifact-root, matching "
-                        "Nsight tools, a working desktop, and a compatible GPU/driver. Paths/environment "
-                        "only establish observable prerequisites; each job checks tools and retains results. "
-                        "Captures one delimiter interval by default. Explicit frame_count 1..600 retains consecutive "
-                        "intervals in one file; counts above one require matching qualified 2026.3 tools. Optional "
-                        "graphics_capture_api boundaries require application SDK initialization and calls; "
-                        "qualification is specific to the application, SDK, and matching Nsight release. "
-                        "vk_frame_boundary requires an application-enabled VK_EXT_frame_boundary feature and "
-                        "frame-end submissions; the measured no-presentation profile is Nsight 2026.3.1.0 only. "
-                        "capture_cpp selects documented Generate C++ Capture with its separate wait_frames "
-                        "control; it retains generated source/data on qualified 2026.2/2026.3 builds. "
-                        "That mode has no SDK delimiter or automatic replay. Resource reads are separate requests."}};
+    const Json capture{
+        {"available", capture_ready},
+        {"status", capture_ready ? "prerequisites_observed" : "missing_prerequisites"},
+        {"reason",
+         "Implemented asynchronous fresh-process capture. Requires --artifact-root, matching "
+         "Nsight tools, a working desktop, and a compatible GPU/driver. Paths/environment "
+         "only establish observable prerequisites; each job checks tools and retains results. "
+         "Captures one delimiter interval by default. Explicit frame_count 1..600 retains consecutive "
+         "intervals in one file; counts above one require matching qualified 2026.3/2026.4 tools. Optional "
+         "graphics_capture_api boundaries require application SDK initialization and calls; "
+         "qualification is specific to the application, SDK, and matching Nsight release. "
+         "vk_frame_boundary requires an application-enabled VK_EXT_frame_boundary feature and "
+         "frame-end submissions; the measured no-presentation profiles cover Nsight 2026.3.1.0 and 2026.4.1.0. "
+         "capture_cpp selects documented Generate C++ Capture with its separate wait_frames "
+         "control; it retains generated source/data on qualified 2026.2/2026.3/2026.4 builds. "
+         "That mode has no SDK delimiter or automatic replay. Resource reads are separate requests."}};
     const Json store{{"available", storage},
                      {"status", storage ? "configured" : "missing_prerequisites"},
                      {"reason", storage ? "Implemented; storage is opened lazily by a workflow call. "
@@ -79,23 +80,24 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
           {"timing_collection",
            {{"available", capture_ready},
             {"status", capture_ready ? "prerequisites_observed" : "missing_prerequisites"},
-            {"reason", "Same-input replay C++/GPU Trace collection requires a retained present-delimited service "
-                       "capture, matching 2026.3 tools, desktop/GPU/driver and profiling access. Each job validates "
-                       "source settings, hashes, triggers and cleanup. Clocks/permissions remain unchanged. "
-                       "Collection is separate from proved draw association and original live performance."}}},
+            {"reason",
+             "Same-input replay C++/GPU Trace collection requires a retained present-delimited service "
+             "capture, matching 2026.3/2026.4 tools, desktop/GPU/driver and profiling access. Each job validates "
+             "source settings, hashes, triggers and cleanup. Clocks/permissions remain unchanged. "
+             "Collection is separate from proved draw association and original live performance."}}},
           {"draw_timings",
            {{"available", storage},
             {"status", storage ? "qualified_retained_subset" : "missing_prerequisites"},
             {"reason", "capture_draw_timings validates a complete one/three-interval same-input analysis group "
                        "and associates unique literal source/event/regime paths containing one submitted draw. "
-                       "Requires qualified matching 2026.3 producer exports and fingerprints. Ambiguous paths "
+                       "Requires qualified matching 2026.3/2026.4 producer exports and fingerprints. Ambiguous paths "
                        "or unsupported peers refuse. Selections belong to generated C++; original numeric event "
                        "IDs, original live performance and physical counter attribution remain unavailable."}}},
           {"replay",
            {{"available", capture_ready},
             {"status", capture_ready ? "prerequisites_observed" : "missing_prerequisites"},
             {"reason", "Finite asynchronous GPU replay of complete retained service Graphics Captures requires "
-                       "matching Nsight 2026.3.1.0/build 38722833 tools, a desktop and compatible GPU/driver. "
+                       "matching Nsight 2026.3.1.0 or 2026.4.1.0 tools, a desktop and compatible GPU/driver. "
                        "Each job snapshots and validates the source, shares the capture/profile GPU queue and "
                        "retains completion logs. Older producers are unqualified. Path observations do not "
                        "verify compatibility; tool completion does not establish pixel or timing correctness."}}},
@@ -105,7 +107,7 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
            {{"available", storage},
             {"status", storage ? "retained_exports_only" : "missing_prerequisites"},
             {"reason", "Implemented bounded metadata/event/object inventories for complete retained server captures "
-                       "from observed Nsight 2026.3.1.0 build 38722833 or 2026.2.0.0 build 37991608 Vulkan exports. "
+                       "from qualified Nsight 2026.4.1, 2026.3.1 or 2026.2.0 Vulkan exports. "
                        "Also compares and previews retained P6/PNG/BMP images without inferring workload equivalence. "
                        "Requires --artifact-root; "
                        "inventory queries validate their bundle and producer. Generated C++ queries return numbered "
@@ -120,7 +122,7 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
             {"reason",
              "capture_draw_executions/capture_draw_state interpret qualified direct/indexed draws, pipeline/shader, "
              "depth/culling and viewport/scissor state in a single generated Frame0Part00 submission stream. "
-             "Requires 0.4.5+ capture-time input fingerprints and Nsight 2026.3.1.0/build 38722833. "
+             "Requires 0.4.5+ capture-time input fingerprints and Nsight 2026.3.1.0 or 2026.4.1.0. "
              "Static/core dynamic forms have per-field provenance and refusals. Recorded submissions do not "
              "establish observed GPU event state or descriptor/material contents. Push coverage tracks partial writes "
              "and compatible layouts; explicit read_push_constants resolves opaque input bytes through the matching "
@@ -129,7 +131,8 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
              "layouts and compatible binds; write contents, effective buffer addresses and shader access remain "
              "unavailable."}}},
           {"resource_bytes",
-           {{"available", storage && (!options.resource_workers.nsight_2026_3.empty() ||
+           {{"available", storage && (!options.resource_workers.nsight_2026_4.empty() ||
+                                      !options.resource_workers.nsight_2026_3.empty() ||
                                       !options.resource_workers.nsight_2026_2.empty())},
             {"status", "configuration_observed"},
             {"reason", "Each read requires a matching configured worker, exact qualified capture helpers and Linux "
@@ -148,16 +151,17 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
           {"descriptor_writes",
            {{"available", storage},
             {"status", storage ? "source_listing_available" : "missing_prerequisites"},
-            {"reason", "List capture-bound literal descriptor update references from fingerprinted matching 2026.3 "
-                       "C++ inputs. Decoding requires --descriptor-worker-2026-3 and verifies seven helper files, "
-                       "bounds instrumentation, confined execution and typed source registrations. Configuration "
-                       "alone does not verify a reader or kernel. These are source writes; selected-draw visibility, "
-                       "effective addresses and shader values remain unavailable."}}},
+            {"reason",
+             "List capture-bound literal descriptor update references from fingerprinted matching 2026.3/2026.4 "
+             "C++ inputs. Decoding requires the matching descriptor worker and verifies seven helper files, "
+             "bounds instrumentation, confined execution and typed source registrations. Configuration "
+             "alone does not verify a reader or kernel. These are source writes; selected-draw visibility, "
+             "effective addresses and shader values remain unavailable."}}},
           {"draw_values",
            {{"available", storage},
             {"status", storage ? "source_candidates_available" : "missing_prerequisites"},
             {"reason", "capture_draw_values lists capture-bound source candidates without workers. Selected source "
-                       "uniform modeling requires both configured 2026.3 descriptor/resource workers and exact "
+                       "uniform modeling requires both matching descriptor/resource workers and exact "
                        "exported-helper, database, shader, allocation and completion evidence. Unknown effects refuse "
                        "all values; reads/failures retain provenance under quota. This source model does not observe "
                        "live invocations/registers or establish numeric graphics-inventory event correspondence."}}},
@@ -172,10 +176,11 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
           {"profile_markers",
            {{"available", storage},
             {"status", storage ? "qualified_export_subset" : "missing_prerequisites"},
-            {"reason", "profile_marker joins a unique exact event/regime path in a qualified 2026.3.1.0 single-frame "
-                       "Time Every Action Yes export. Marker ranges may contain several draws; original execution "
-                       "IDs, physical counter scaling and isolated draw scope remain unavailable. Every call checks "
-                       "producer, collection shape, grammar, ambiguity, hashes and retained evidence."}}},
+            {"reason",
+             "profile_marker joins a unique exact event/regime path in a qualified 2026.3/2026.4 single-frame "
+             "Time Every Action Yes export. Marker ranges may contain several draws; original execution "
+             "IDs, physical counter scaling and isolated draw scope remain unavailable. Every call checks "
+             "producer, collection shape, grammar, ambiguity, hashes and retained evidence."}}},
           {"fixture_via_mcp",
            unavailable("No fixture-specific tool; the generic capture tool accepts its absolute executable path.")}}},
         {"prerequisites",
@@ -194,7 +199,13 @@ Json capability_report(const ServerOptions& options, const std::string& protocol
             {"note", "Paths are executable-file observations only; this query runs no Nsight command or capture. "
                      "PATH entries may belong to different releases; select --nsight-root for one installation."}}},
           {"resource_readers",
-           {{"nsight_2026_3", options.resource_workers.nsight_2026_3.empty()
+           {{"nsight_2026_4", options.resource_workers.nsight_2026_4.empty()
+                                  ? Json(nullptr)
+                                  : Json(options.resource_workers.nsight_2026_4.string())},
+            {"descriptor_nsight_2026_4", options.resource_workers.descriptor_nsight_2026_4.empty()
+                                             ? Json(nullptr)
+                                             : Json(options.resource_workers.descriptor_nsight_2026_4.string())},
+            {"nsight_2026_3", options.resource_workers.nsight_2026_3.empty()
                                   ? Json(nullptr)
                                   : Json(options.resource_workers.nsight_2026_3.string())},
             {"nsight_2026_2", options.resource_workers.nsight_2026_2.empty()
@@ -317,9 +328,12 @@ Json output_schema() {
     schema["properties"]["prerequisites"]["properties"]["resource_readers"] = {
         {"type", "object"},
         {"additionalProperties", false},
-        {"required", {"nsight_2026_3", "nsight_2026_2", "descriptor_nsight_2026_3"}},
+        {"required",
+         {"nsight_2026_4", "descriptor_nsight_2026_4", "nsight_2026_3", "nsight_2026_2", "descriptor_nsight_2026_3"}},
         {"properties",
-         {{"nsight_2026_3", {{"type", {"string", "null"}}}},
+         {{"nsight_2026_4", {{"type", {"string", "null"}}}},
+          {"descriptor_nsight_2026_4", {{"type", {"string", "null"}}}},
+          {"nsight_2026_3", {{"type", {"string", "null"}}}},
           {"nsight_2026_2", {{"type", {"string", "null"}}}},
           {"descriptor_nsight_2026_3", {{"type", {"string", "null"}}}}}}};
     const auto policy = launch_environment_policy();

@@ -104,7 +104,7 @@ int main(int argc, char** argv) {
         require(ngm::parse_profile_table("event_text\ttime_ms\r\n", Kind::EventDurations).rows.empty(),
                 "CRLF header-only export is valid");
         const auto exact = ngm::parse_profile_table("metric\t1.2500e-03\r\n", Kind::FrameMetrics);
-        const auto nan_policy = ngm::ProfileTablePolicy::Nsight2026_3RegimeNan;
+        const auto nan_policy = ngm::ProfileTablePolicy::AllowRegimeNan;
         const auto observed_undefined = ngm::parse_profile_table(
             read(argv[1], "undefined-regimes/GPUTRACE_REGIMES.xls.tsv"), Kind::RegimeMetrics, nan_policy);
         require(observed_undefined.rows.size() == 2 && observed_undefined.columns.size() == 6 &&

@@ -1446,7 +1446,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
             {"profile_id", "producer", "gpu", "driver", "source_project_version", "report", "selection", "coverage",
              "duration", "metrics", "metric_semantics", "identities", "collection", "evidence"}),
         "Inspect one retained exported marker range and up to eight exact named regime metrics. Select event_row_index "
-        "using profile_metrics event_durations. Requires qualified Nsight 2026.3.1.0/build 38722833, one frame, "
+        "using profile_metrics event_durations. Requires qualified Nsight 2026.3.1.0 or 2026.4.1.0, one frame, "
         "Time Every Action Yes, supported marker spelling/indentation and a unique exact same-profile regime path. "
         "Returns explicit coverage/refusals. Durations are exported marker ranges in ms; markers may contain several "
         "draws. Counter units/normalization, original execution IDs and isolated draw scope remain unavailable. "
@@ -1540,7 +1540,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
                            {"analysis_ids"}),
              replay_timings_schema(),
              "Inspect unique same-input literal marker ranges containing one submitted direct/indexed draw in "
-             "qualified 2026.3.1.0/build 38722833 replay timing analyses. Provide all interval analyses from one "
+             "qualified 2026.3.1.0 or 2026.4.1.0 replay timing analyses. Provide all interval analyses from one "
              "source: one ID for a one-interval capture or three distinct IDs covering indices 0..2. Every call "
              "checks source, target, invocation, child-index and payload identities, interprets all intervals "
              "and refuses ambiguous or unsupported associations. Defaults: offset 0, limit 50; maximum 100. "
@@ -1567,7 +1567,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
              "Collect generated C++ and a GPU Trace from the same retained Graphics Capture input and selected "
              "zero-based interval. Qualified source counts are 1 and 3. Requires verified present-delimited source "
              "settings, matching qualified "
-             "2026.3 tools, profiling access and an explicit architecture selector. Defaults: interval 0, "
+             "2026.3/2026.4 tools, profiling access and an explicit architecture selector. Defaults: interval 0, "
              "duration 1000 ms, deadline 120000 ms, pin false. Source inputs remain leased and snapshotted. "
              "The original application is not launched; both fresh replay phases share the GPU queue. "
              "Poll job_status, then inspect derived/timing-analysis.json and its child indexes. Collection "
@@ -1595,7 +1595,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
              object_schema({{"identity", identity_schema()}, {"artifact_id", string_schema(39, 39)}},
                            {"identity", "artifact_id"}),
              "Submit a fresh finite GPU replay of a complete retained service Graphics Capture, serialized with "
-             "capture/profile jobs. Requires matching Nsight 2026.3.1.0/build 38722833 tools, a working desktop and "
+             "capture/profile jobs. Requires matching Nsight 2026.3.1.0 or 2026.4.1.0 tools, a working desktop and "
              "compatible driver. Defaults: loop_count 1, timeout 120000 ms, pin false. Source inputs are leased "
              "while queued/running and snapshotted into the result bundle. Imports, C++ captures, profiles and "
              "unsupported producers refuse. Poll job_status and inspect raw/report.json and logs. Completion "
@@ -1633,7 +1633,8 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
         "Submit asynchronous Nsight capture of a fresh application. Absolute executable and working directory "
         "are required; arguments are bounded strings. Defaults: frame 2, frame_count 1, timeout 120000 ms, pin false. "
         "frame_count retains 1..600 consecutive delimiter intervals in one file; counts above one require the "
-        "qualified matching 2026.3 producer. It does not establish profile sample or application-frame identity. "
+        "qualified matching 2026.3/2026.4 producer. It does not establish profile sample or application-frame "
+        "identity. "
         "Optional application_output_option appends an option and a fresh output directory for application "
         "evidence, kept distinct from Nsight exports. The delimiter defaults to present. "
         "graphics_capture_api requires an application that initializes the NGFX SDK and emits its own "
@@ -1671,8 +1672,8 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
                            {"executable", "working_directory"}),
              object_schema({{"identity", identity_schema()}, {"artifact_id", string_schema(39, 39)}},
                            {"identity", "artifact_id"}),
-             "Submit documented Generate C++ Capture of a fresh Vulkan application on the two qualified Nsight "
-             "2026.2/2026.3 producer builds. Defaults: wait_frames 2, timeout 120000 ms, pin false. "
+             "Submit documented Generate C++ Capture of a fresh Vulkan application on the qualified Nsight "
+             "2026.2/2026.3/2026.4 producer builds. Defaults: wait_frames 2, timeout 120000 ms, pin false. "
              "wait_frames controls ngfx --wait-frames, separately from graphics-capture delimiter ordinals. "
              "Poll job_status, then artifact_read derived/cpp-project.json for generated source/data/screenshot paths. "
              "Artifact tools retrieve source; capture_metadata/events/objects apply to the separate graphics format. "
@@ -2087,7 +2088,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
         {"type", "string"}, {"maxLength", 32}, {"enum", {"executions", "unsupported"}}};
     add_tool(
         tools, "capture_draw_executions", execution_input, recorded_state_schema(false),
-        "List capture-local submitted draw occurrences from qualified Nsight 2026.3.1.0/build 38722833 generated C++. "
+        "List capture-local submitted draw occurrences from qualified Nsight 2026.3.1.0 or 2026.4.1.0 generated C++. "
         "Requires capture-time fingerprints from 0.4.5+, verified under a usage lease. Single Frame0Part00, primary "
         "single-part recordings and direct/indexed draws only; page unsupported for reasons. These are recorded "
         "submission occurrences, not observed GPU events or graphics function-inventory IDs. Default limit 50; maximum "
@@ -2147,7 +2148,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
                       {"capture_id", "resource_ref"}),
         cpp_resource_schema(),
         "Read a bounded range of opaque serialized bytes using a listed resource reference and the configured "
-        "qualified reader for that producer. Requires --resource-worker-2026-3 or --resource-worker-2026-2. "
+        "qualified reader for that producer. Requires the corresponding --resource-worker-2026-4, -3 or -2 option. "
         "Revalidates source, fingerprints helpers, snapshots inputs under leases and validates the worker response. "
         "Default offset 0, length 65536; returns hex and byte hashes. Each call creates an evidence bundle retaining "
         "the input databases (up to 528 MiB), output and logs, subject to artifact quotas. Optional pin defaults "
@@ -2202,7 +2203,7 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
              {"pin", boolean_schema()}},
             {"capture_id"}),
         draw_values_schema(),
-        "List source-scoped draw-value candidates from fingerprinted matching 2026.3 C++ captures without invoking "
+        "List source-scoped draw-value candidates from fingerprinted 2026.3/2026.4 C++ captures without invoking "
         "workers. Supply a listed execution_ref to model descriptor write/copy lifetimes, coherent uploads, all "
         "submitted shader effects and completion boundaries, then read and decode bounded scalar/vector uniform "
         "bytes. Requires both matching configured resource and descriptor workers. Unknown effects, aliases, "
@@ -2229,9 +2230,9 @@ void WorkflowTools::register_tools(fastmcpp::tools::ToolManager& tools) {
                        {"pin", boolean_schema()}},
                       {"capture_id"}),
         cpp_descriptor_writes_schema(),
-        "List literal descriptor update references from capture-time fingerprinted 2026.3 C++ inputs. "
+        "List literal descriptor update references from capture-time fingerprinted 2026.3/2026.4 C++ inputs. "
         "Without update_ref, section is updates (default) or unsupported. With a listed update_ref, decode source "
-        "writes using --descriptor-worker-2026-3; section must stay updates. Returns typed source symbols, "
+        "writes using the matching descriptor worker; section must stay updates. Returns typed source symbols, "
         "buffer offset/range and image layout fields with source/reader/input provenance. Default offset0/limit50, "
         "max100 and 256KiB/page. Reads retain database snapshots/logs under quota with a shared twenty-second "
         "deadline; "

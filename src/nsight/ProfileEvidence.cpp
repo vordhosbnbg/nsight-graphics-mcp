@@ -1,5 +1,6 @@
 #include "ngm/ProfileEvidence.hpp"
 #include "ngm/NsightEvidence.hpp"
+#include "ngm/NsightRelease.hpp"
 
 #include <charconv>
 #include <cmath>
@@ -99,7 +100,7 @@ ProfileTable parse_profile_table(std::string_view text, ProfileTableKind kind, P
             fail(Error::DuplicateIdentifier, "Duplicate GPU Trace frame metric");
         ProfileRow output{std::string(line.front()), {}};
         for(std::size_t column = 1; column < width; ++column) {
-            if(kind == ProfileTableKind::RegimeMetrics && policy == ProfileTablePolicy::Nsight2026_3RegimeNan &&
+            if(kind == ProfileTableKind::RegimeMetrics && policy == ProfileTablePolicy::AllowRegimeNan &&
                line[column] == "nan")
                 output.values.push_back({"nan", std::nullopt});
             else
@@ -128,8 +129,7 @@ ProfileReproduction parse_profile_reproduction(std::string_view text) {
         return std::string(found->second);
     };
     ProfileReproduction result{required("Product Version"), required("Device Name"), required("Driver Version"), {}};
-    if(result.product_version != "2026.3.1.0 (build 38722833) (public-release)" &&
-       result.product_version != "2026.2.0.0 (build 37991608) (public-release)")
+    if(!trace_release(result.product_version))
         fail(Error::UnsupportedVersion, "Unqualified GPU Trace export producer");
     if(required("API") != "Vulkan")
         fail(Error::InvalidField, "GPU Trace export API is not Vulkan");

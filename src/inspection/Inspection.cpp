@@ -1,4 +1,5 @@
 #include "ngm/Inspection.hpp"
+#include "ngm/NsightRelease.hpp"
 
 #include "CppReplay.hpp"
 #include "DescriptorProfiles.hpp"
@@ -31,17 +32,6 @@ using Error = InspectionErrorCode;
 constexpr std::size_t report_limit = 2U * 1024U * 1024U;
 constexpr std::string_view report_path = "raw/report.json";
 constexpr std::string_view metadata_path = "raw/exports/metadata.raw";
-
-struct ProducerProfile {
-    const char* cli_version;
-    const char* metadata_version;
-    const char* build;
-    const char* name;
-};
-
-constexpr std::array profiles{
-    ProducerProfile{"2026.3.1.0", "2026.3.1", "38722833", "nsight-2026.3.1-build-38722833-vulkan"},
-    ProducerProfile{"2026.2.0.0", "2026.2.0", "37991608", "nsight-2026.2.0-build-37991608-vulkan"}};
 
 [[noreturn]] void fail(Error code, const std::string& message) {
     throw InspectionError(code, message);
@@ -107,7 +97,7 @@ struct Capture {
     NsightCppMetadata cpp_metadata;
     Json cpp_index;
     Json producer;
-    const ProducerProfile* profile = nullptr;
+    const NsightRelease* profile = nullptr;
 };
 
 void successful_process(const Json& operation) {
@@ -238,16 +228,10 @@ Capture load_capture(ArtifactStore& store, const std::string& id, bool cpp = fal
         }
         require(member(observed, "version_valid") == true && member(observed, "help_valid") == true,
                 "Capture report has invalid tool observations");
-        const auto profile = std::find_if(profiles.begin(), profiles.end(), [&](const ProducerProfile& candidate) {
-            return producer.at("version") == candidate.cli_version && producer.at("build") == candidate.build;
-        });
-        if(profile == profiles.end() || (capture.profile && capture.profile != &*profile)) {
-            fail(Error::UnsupportedProducer,
-                 "Capture and replay must match one observed profile: Nsight 2026.3.1.0 build 38722833 or "
-                 "2026.2.0.0 build 37991608; retain sample exports and validate a new profile before using another "
-                 "producer");
-        }
-        capture.profile = &*profile;
+        const auto* profile = nsight_release(text(producer, "version", 64), text(producer, "build", 64));
+        if(!profile || (capture.profile && capture.profile != profile))
+            fail(Error::UnsupportedProducer, "Capture and replay must match a qualified Nsight version and build");
+        capture.profile = profile;
         capture.producer[std::string(name) + "_tool"] = std::move(producer);
     }
     if(cpp) {
@@ -339,12 +323,12 @@ Capture load_capture(ArtifactStore& store, const std::string& id, bool cpp = fal
                 number(operation, "output_bytes") == capture_file->second,
             "Capture file is absent, empty, or disagrees with its reported size");
     capture.metadata = parse_export(store, capture, "metadata", std::string(metadata_path), parse_nsight_metadata);
-    // The qualified no-presentation 2026.3 export leaves primary_api empty.
+    // The qualified no-presentation Vulkan export leaves primary_api empty.
     // Accept only its observed explicit Vulkan inventories, with the matching
     // service delimiter and invocation. Missing/null or contradictory API fields
     // remain unsupported; do not manufacture a primary_api value for callers.
     bool frame_boundary_profile = false;
-    if(capture.metadata.primary_api == "" && std::string_view(capture.profile->cli_version) == "2026.3.1.0" &&
+    if(capture.metadata.primary_api == "" && capture.profile->frame_boundary &&
        capture.metadata.graphics_apis == NsightMetadataStringLists{{"Vulkan", {"general"}}} &&
        capture.metadata.graphics_features == NsightMetadataStringLists{{"general", {"Vulkan"}}} &&
        capture.metadata.has_unsupported_operation == false) {
@@ -419,7 +403,7 @@ Json base_result(const Capture& capture, const std::string& kind, const std::str
     return {{"capture_id", capture.info.summary.id},
             {"capture_uuid", optional(capture.metadata.uuid)},
             {"evidence_origin", "nsight_export"},
-            {"schema_profile", capture.profile->name},
+            {"schema_profile", capture.profile->profile("vulkan")},
             {"metadata_version", capture.metadata.metadata_version},
             {"producer", capture.producer},
             {"source", {{"kind", kind}, {"path", path}, {"bytes", capture.files.at(path)}}},
@@ -600,7 +584,7 @@ namespace {
 Json cpp_base_result(const Capture& capture) {
     return {{"capture_id", capture.info.summary.id},
             {"evidence_origin", "nsight_generated_cpp"},
-            {"schema_profile", std::string(capture.profile->name) + "-cpp"},
+            {"schema_profile", capture.profile->profile("vulkan-cpp")},
             {"producer", capture.producer},
             {"index_source", "derived/cpp-project.json"},
             {"metadata_source", capture.cpp_index.at("metadata_path")},
@@ -735,7 +719,7 @@ Json capture_database_inputs(const Capture& capture, const Json& anchors) {
 DescriptorReadRequest descriptor_request(const Capture& capture, const Json& anchors, const Json& parsed,
                                          const Json& reference, const std::filesystem::path& worker, bool pin,
                                          std::chrono::steady_clock::time_point deadline) {
-    const auto expected = Json::parse(descriptor_profile_json);
+    const auto expected = Json::parse(descriptor_profiles_json).at(capture.profile->worker_key);
     const auto project = capture.cpp_index.at("project_directory").get<std::string>();
     Json paths = Json::object();
     for(const auto& [name, digest] : expected.at("original_files").items()) {
@@ -769,8 +753,8 @@ validated_cpp_sources(ArtifactStore& store, const Capture& capture,
                       std::optional<std::chrono::steady_clock::time_point> parent_deadline = std::nullopt) {
     if(capture.cpp_metadata.has_unsupported_operation)
         fail(Error::ExportUnavailable, "Capture reports unsupported operations; inspect raw generated source");
-    if(std::string_view(capture.profile->cli_version) != "2026.3.1.0")
-        fail(Error::UnsupportedProducer, "Recorded draw state is qualified only for Nsight 2026.3.1.0/build 38722833");
+    if(!capture.profile->recorded_state)
+        fail(Error::UnsupportedProducer, "Recorded draw state is qualified only for Nsight 2026.3.1.0 or 2026.4.1.0");
     const auto& index = capture.cpp_index;
     if(!index.contains("recorded_state_inputs"))
         fail(Error::ExportUnavailable,
@@ -894,7 +878,7 @@ StateInputs state_sources(ArtifactStore& store, const Capture& capture) {
 }
 Json state_base(const Capture& capture, const Json& parsed, Json identities) {
     auto result = cpp_base_result(capture);
-    result["schema_profile"] = std::string(capture.profile->name) + "-recorded-state-v3";
+    result["schema_profile"] = capture.profile->profile("vulkan-recorded-state-v3");
     for(const auto* key : {"selection_domain", "evidence_origin", "captured_gpu_execution_correspondence",
                            "full_effective_state_coverage"})
         result[key] = parsed.at(key);
@@ -959,16 +943,16 @@ Json InspectionService::draw_state(const std::string& capture_id, const std::str
                 }
         if(selected.size() > 8 || bytes > 2048)
             fail(Error::LimitExceeded, "Push query exceeds eight reads/2048 input bytes");
-        if(!selected.empty() && workers_.nsight_2026_3.empty())
-            fail(Error::ExportUnavailable, "Push bytes require the matching configured 2026.3 resource worker");
-        const auto profile = Json::parse(resource_profiles_json).at("2026_3");
+        if(!selected.empty() && workers_.resource(capture.profile->worker_key).empty())
+            fail(Error::ExportUnavailable, "Push bytes require the matching configured resource worker");
+        const auto profile = Json::parse(resource_profiles_json).at(capture.profile->worker_key);
         push["read_artifacts"] = Json::array();
         for(const auto& [ref, reference] : selected) {
             ResourceReadRequest request{capture_id,
                                         capture.cpp_index.at("project_directory").get<std::string>(),
                                         reference,
                                         profile,
-                                        workers_.nsight_2026_3,
+                                        workers_.resource(capture.profile->worker_key),
                                         0,
                                         number(reference, "expected_bytes"),
                                         pin,
@@ -1028,12 +1012,11 @@ Json InspectionService::cpp_resource(const std::string& capture_id, const std::s
         fail(Error::ExportUnavailable, "Resource reference is absent or source changed; list resources again");
     if(found->at("readable") != true)
         fail(Error::ExportUnavailable, "Resource has conflicting or invalid byte declarations");
-    const bool newer = std::string_view(capture.profile->cli_version) == "2026.3.1.0";
     const auto profiles = Json::parse(resource_profiles_json);
     auto result =
         read_cpp_resource(artifacts_, {capture_id, capture.cpp_index.at("project_directory").get<std::string>(), *found,
-                                       profiles.at(newer ? "2026_3" : "2026_2"),
-                                       newer ? workers_.nsight_2026_3 : workers_.nsight_2026_2, offset, length, pin});
+                                       profiles.at(capture.profile->worker_key),
+                                       workers_.resource(capture.profile->worker_key), offset, length, pin});
     result["producer"] = capture.producer;
     // Full source identities remain in the listing; the selected reference binds
     // its complete source hash and span in both the read result and retained log.
@@ -1064,7 +1047,7 @@ Json InspectionService::cpp_descriptor_writes(const std::string& capture_id, con
         row["update_ref"] = sha256(std::as_bytes(std::span(identity.data(), identity.size())));
     }
     auto result = cpp_base_result(capture);
-    result["schema_profile"] = std::string(capture.profile->name) + "-descriptor-writes-v1";
+    result["schema_profile"] = capture.profile->profile("vulkan-descriptor-writes-v1");
     result["input_files"] = anchors;
     result["inputs_sha256"] = input_hash;
     result["association_scope"] = parsed.at("association_scope");
@@ -1089,10 +1072,11 @@ Json InspectionService::cpp_descriptor_writes(const std::string& capture_id, con
     if(found->at("readable") != true || parsed.at("registration_coverage_complete") != true)
         fail(Error::ExportUnavailable,
              "Descriptor update or typed source registrations are unqualified; inspect unsupported forms");
-    if(workers_.descriptor_nsight_2026_3.empty())
-        fail(Error::ExportUnavailable, "Configure --descriptor-worker-2026-3 before decoding source descriptor writes");
-    const auto request =
-        descriptor_request(capture, anchors, parsed, *found, workers_.descriptor_nsight_2026_3, pin, deadline);
+    if(workers_.descriptor(capture.profile->worker_key).empty())
+        fail(Error::ExportUnavailable,
+             "Configure the matching descriptor worker before decoding source descriptor writes");
+    const auto request = descriptor_request(capture, anchors, parsed, *found,
+                                            workers_.descriptor(capture.profile->worker_key), pin, deadline);
     auto read = read_cpp_descriptor_writes(artifacts_, request);
     const auto writes = read.at("writes").get<std::vector<Json>>();
     read.erase("writes");
@@ -1135,7 +1119,7 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
         row["execution_ref"] = reference_for(row.at("selection"));
     auto result = cpp_base_result(capture);
     result["evidence_origin"] = "nsight_generated_cpp_draw_values";
-    result["schema_profile"] = std::string(capture.profile->name) + "-draw-values-v1";
+    result["schema_profile"] = capture.profile->profile("vulkan-draw-values-v1");
     result["selection_domain"] = "generated_cpp_captured_submission";
     result["captured_gpu_execution_correspondence"] = false;
     result["association_scope"] =
@@ -1164,9 +1148,9 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
     if(selected == candidates.at("executions").end())
         fail(Error::ExportUnavailable,
              "Draw-value reference is absent, foreign or stale; list this capture's value candidates");
-    if(workers_.descriptor_nsight_2026_3.empty() || workers_.nsight_2026_3.empty())
-        fail(Error::ExportUnavailable,
-             "Draw values require matching --descriptor-worker-2026-3 and --resource-worker-2026-3");
+    if(workers_.descriptor(capture.profile->worker_key).empty() ||
+       workers_.resource(capture.profile->worker_key).empty())
+        fail(Error::ExportUnavailable, "Draw values require matching descriptor and resource workers");
     const auto project = capture.cpp_index.at("project_directory").get<std::string>();
     const auto database = capture_database_inputs(capture, anchors);
     auto writer = artifacts_.begin({{"evidence_origin", "nsight_cpp_draw_value_query"},
@@ -1212,11 +1196,13 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
         flush();
         // Source semantics only. These exported helpers are fingerprinted and
         // inspected as text; none is compiled or executed by this query.
+        if(!capture.profile->vulkan_replay_sha256 || !capture.profile->canonical_procedures_sha256)
+            fail(Error::UnsupportedProducer, "Draw-value source contract is unqualified for this producer");
         const std::map<std::string, std::string> contract{
-            {"VulkanReplay.cpp", "a4e0f9ddbb097b8bc131a55eb574e9306b74222a84ed5f67365bc3ad39a46bfa"},
+            {"VulkanReplay.cpp", capture.profile->vulkan_replay_sha256},
             {"include/VulkanReplay.h", "74e2ea544c8552d17616d8a3800210647580d76f6fd64b076dd631f4f2df5f4c"},
             {"include/VulkanHelpers.h", "e2ae3909a03e35167d47590ed883c4281e7b4723e03c9787d3ad68bfc8045448"},
-            {"ReplayProcedures.cpp", "f889fbdbc6bb134e95f67ad9942ea2b41230b3c25e6ee01f40b5ea590cb50108"},
+            {"ReplayProcedures.cpp", capture.profile->canonical_procedures_sha256},
             {"Application.cpp", "53ccbd68bfc44264e8cedd5f141b186cf5fdfbc626b55482142c68807687c5b3"},
             {"CommonReplay.cpp", "43916f87a901740ddb38a02cc02085d2c0e65e1e85cb608ebb4d21eeeb1196d7"}};
         for(const auto& [name, hash] : contract) {
@@ -1272,9 +1258,9 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
             budget();
             report["current_operation"] = {{"kind", "descriptor_write"}, {"reference", ref}};
             flush();
-            auto read = read_cpp_descriptor_writes(artifacts_, descriptor_request(capture, anchors, descriptors, ref,
-                                                                                  workers_.descriptor_nsight_2026_3,
-                                                                                  pin, deadline));
+            auto read = read_cpp_descriptor_writes(
+                artifacts_, descriptor_request(capture, anchors, descriptors, ref,
+                                               workers_.descriptor(capture.profile->worker_key), pin, deadline));
             budget(number(read, "output_used_bytes"));
             result["read_artifacts"].push_back(read.at("artifact_id"));
             auto receipt = read;
@@ -1283,7 +1269,7 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
             descriptor_reads.push_back(std::move(read));
         }
         const auto references = inspect_cpp_resources(sources).at("resources");
-        const auto profile = Json::parse(resource_profiles_json).at("2026_3");
+        const auto profile = Json::parse(resource_profiles_json).at(capture.profile->worker_key);
         const auto read_resource = [&](const Json& ref, std::size_t first, std::size_t bytes) {
             ++requests;
             budget();
@@ -1292,8 +1278,9 @@ Json InspectionService::draw_values(const std::string& capture_id, const std::st
             report["current_operation"] = {
                 {"kind", "resource"}, {"reference", ref}, {"offset", first}, {"length", bytes}};
             flush();
-            auto read = read_cpp_resource(
-                artifacts_, {capture_id, project, ref, profile, workers_.nsight_2026_3, first, bytes, pin, deadline});
+            auto read = read_cpp_resource(artifacts_, {capture_id, project, ref, profile,
+                                                       workers_.resource(capture.profile->worker_key), first, bytes,
+                                                       pin, deadline});
             require(read.at("capture_id") == capture_id && read.at("inputs") == database &&
                         read.at("offset") == first && read.at("returned_bytes") == bytes,
                     "Draw-value byte reader differs from the exact capture snapshot/range");

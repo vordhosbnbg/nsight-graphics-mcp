@@ -78,6 +78,9 @@ function(ngm_add_inspection_checks)
         LIBRARIES ngm_inspection ARGS "$<TARGET_FILE:ngm_descriptor_read_standin>" DEPENDS ngm_descriptor_read_standin)
     ngm_add_check(ngm_replay_timing_inspection_check SOURCES "${PROJECT_SOURCE_DIR}/tests/ReplayTimingInspectionCheck.cpp"
         LIBRARIES ngm_inspection ngm_capture ARGS "$<TARGET_FILE:ngm_nsight_standin>" DEPENDS ngm_nsight_standin)
+    ngm_register_check(ngm_replay_timing_2026_4_check
+        COMMAND "$<TARGET_FILE:ngm_replay_timing_inspection_check>" "$<TARGET_FILE:ngm_nsight_standin>" "2026.4"
+        DEPENDS ngm_replay_timing_inspection_check ngm_nsight_standin)
     ngm_add_check(ngm_replay_timing_correlation_check SOURCES "${PROJECT_SOURCE_DIR}/tests/ReplayTimingCorrelationCheck.cpp"
         LIBRARIES ngm_inspection)
     target_include_directories(ngm_replay_timing_correlation_check PRIVATE "${PROJECT_SOURCE_DIR}/src/inspection")

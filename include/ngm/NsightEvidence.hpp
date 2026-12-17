@@ -113,7 +113,7 @@ struct NsightCppMetadata {
 
 NsightCppMetadata parse_nsight_cpp_metadata(std::string_view text);
 
-// Pure parsers for observed Nsight 2026.3.1/2026.2.0 JSON exports. These functions own no
+// Pure parsers for observed Nsight 2026.4.1/2026.3.1/2026.2.0 JSON exports. These functions own no
 // files, artifact leases, processes, or capture identities. The caller associates
 // each result with its capture and retains the raw export/tool provenance.
 //

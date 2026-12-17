@@ -2,6 +2,7 @@
 #include "ngm/Hash.hpp"
 #include "ngm/Inspection.hpp"
 #include "ngm/NsightEvidence.hpp"
+#include "ngm/NsightRelease.hpp"
 #include "ngm/ProfileEvidence.hpp"
 #include "ngm/ProfileMarkers.hpp"
 #include "ngm/ProfileSettings.hpp"
@@ -22,9 +23,8 @@ void require(bool value, const char* message) {
         throw InspectionError(Error::InvalidReport, message);
 }
 ProfileTablePolicy table_policy(const Json& index) {
-    return index.at("producer") == "2026.3.1.0 (build 38722833) (public-release)"
-               ? ProfileTablePolicy::Nsight2026_3RegimeNan
-               : ProfileTablePolicy::FiniteOnly;
+    const auto* release = trace_release(index.at("producer").get_ref<const std::string&>());
+    return release && release->regime_nan ? ProfileTablePolicy::AllowRegimeNan : ProfileTablePolicy::FiniteOnly;
 }
 Json cell_coverage(const ProfileTable& table) {
     std::size_t available = 0, unavailable = 0;
@@ -463,8 +463,9 @@ Json ProfileInspection::marker(const std::string& id, std::size_t row_index,
         const auto& settings = index.at("settings");
         const auto per_action = settings.value("Time Every Action", Json(nullptr));
         ProfileMarkerAssociation association;
-        if(index.at("producer") != "2026.3.1.0 (build 38722833) (public-release)")
-            association.reason = "Marker association is qualified only for Nsight 2026.3.1.0/build 38722833";
+        const auto* release = trace_release(index.at("producer").get_ref<const std::string&>());
+        if(!release || !release->trace_markers)
+            association.reason = "Marker association is qualified only for Nsight 2026.3.1.0 or 2026.4.1.0";
         else if(requested.at("delimiter") != "frames" || requested.at("limit") != 1 ||
                 frame.rows[0].values.size() != 1 || counters.rows[0].values.size() != 1)
             association.reason = "Marker association requires one collected frame and one frame-data column; "

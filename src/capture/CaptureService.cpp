@@ -1,4 +1,5 @@
 #include "ngm/CaptureService.hpp"
+#include "ngm/NsightRelease.hpp"
 
 #include "ngm/File.hpp"
 #include "ngm/Hash.hpp"
@@ -540,11 +541,14 @@ std::string text_hash(const std::string& value) {
     return sha256(std::as_bytes(std::span(value.data(), value.size())));
 }
 
-Json replay_metadata_identity(const std::string& raw) {
+Json replay_metadata_identity(const std::string& raw, const Json& producer) {
     const auto metadata = parse_nsight_metadata(raw);
-    if(metadata.nsight_version != "2026.3.1" || metadata.nsight_version_build_id != "38722833" ||
-       metadata.primary_api != "Vulkan" || metadata.has_unsupported_operation == true)
-        throw std::invalid_argument("GPU replay requires qualified Nsight 2026.3.1/build 38722833 Vulkan metadata");
+    const auto* release = nsight_release(producer.at("version").get_ref<const std::string&>(),
+                                         producer.at("build").get_ref<const std::string&>());
+    if(!release || !release->replay || metadata.nsight_version != release->metadata_version ||
+       metadata.nsight_version_build_id != release->build || metadata.primary_api != "Vulkan" ||
+       metadata.has_unsupported_operation == true)
+        throw std::invalid_argument("GPU replay requires matching qualified Vulkan capture metadata");
     Json identity{{"metadata_version", metadata.metadata_version}};
     const auto retain = [&](const char* name, const std::optional<std::string>& value) {
         identity[name] = value ? Json(*value) : Json(nullptr);
@@ -602,8 +606,9 @@ JobCompletion execute_replay(const CaptureServiceOptions& options, ArtifactStore
                 report["source"]["observed_capture_sha256"] = hash;
         }
         const auto input = root / "raw/input/capture.ngfx-capture";
+        const auto& producer = report.at("source").at("capture_tool");
         const auto expected_metadata = replay_metadata_identity(
-            read_regular_file(root / "raw/input/metadata.raw", NsightEvidenceLimits::maximum_bytes));
+            read_regular_file(root / "raw/input/metadata.raw", NsightEvidenceLimits::maximum_bytes), producer);
         fs::create_directories(root / "raw/logs/discovery");
         save(root / "raw/report.json", report);
         NsightInspectionOptions inspection;
@@ -619,7 +624,6 @@ JobCompletion execute_replay(const CaptureServiceOptions& options, ArtifactStore
                             {"replay", observation_json(installation.replay, root)}};
         if(!completion.cleanup_confirmed || !installation.interface_ready)
             throw std::runtime_error("Replay discovery unavailable or cleanup unconfirmed: " + installation.problem);
-        const auto& producer = report.at("source").at("capture_tool");
         fs::create_directories(root / "raw/logs/metadata");
         fs::create_directories(root / "raw/exports");
         NsightExportOptions export_options;
@@ -636,7 +640,8 @@ JobCompletion execute_replay(const CaptureServiceOptions& options, ArtifactStore
         if(exported.outcome != NsightOutcome::Success || !completion.cleanup_confirmed)
             throw std::runtime_error("Replay input metadata validation failed: " + exported.message);
         if(expected_metadata !=
-           replay_metadata_identity(read_regular_file(export_options.output_file, NsightEvidenceLimits::maximum_bytes)))
+           replay_metadata_identity(read_regular_file(export_options.output_file, NsightEvidenceLimits::maximum_bytes),
+                                    producer))
             throw std::runtime_error("Fresh replay input metadata differs from the retained capture identity");
         if(stopped(context))
             throw std::runtime_error("Replay stopped before GPU launch");
@@ -762,7 +767,7 @@ make_replay_attempt(const CaptureServiceOptions& options, ArtifactStore& artifac
     const auto source_report = Json::parse(raw_report);
     const auto raw_metadata =
         artifacts.read(request.capture_id, "raw/exports/metadata.raw", NsightEvidenceLimits::maximum_bytes);
-    (void)replay_metadata_identity(raw_metadata);
+    (void)replay_metadata_identity(raw_metadata, metadata.at("producer").at("capture_tool"));
     const auto original_hash = source_report.at("capture").value("sha256", Json(nullptr));
     if(!original_hash.is_null() &&
        (!original_hash.is_string() || original_hash.get_ref<const std::string&>().size() != 64))

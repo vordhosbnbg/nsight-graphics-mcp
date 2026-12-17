@@ -5,6 +5,7 @@
 #include "ngm/Version.hpp"
 
 #include <algorithm>
+#include <array>
 #include <csignal>
 #include <fstream>
 #include <iostream>
@@ -15,6 +16,20 @@ namespace {
 using Json = nlohmann::json;
 namespace fs = std::filesystem;
 using ngm::check::require;
+struct OracleProfile {
+    const char* key;
+    const char* option;
+    const char* version;
+    const char* build;
+    const char* helper;
+};
+// Preserve the positional worker arguments used by existing retained-case runs.
+constexpr std::array profiles{OracleProfile{"2026_3", "--resource-worker-2026-3", "2026.3.1.0", "38722833",
+                                            "nsight-2026.3.1-build-38722833-linux-x86_64"},
+                              OracleProfile{"2026_2", "--resource-worker-2026-2", "2026.2.0.0", "37991608",
+                                            "nsight-2026.2.0-build-37991608-linux-x86_64"},
+                              OracleProfile{"2026_4", "--resource-worker-2026-4", "2026.4.1.0", "39480173",
+                                            "nsight-2026.4.1-build-39480173-linux-x86_64"}};
 void save(const fs::path& path, const Json& value) {
     std::ofstream file(path);
     file.exceptions(std::ios::badbit | std::ios::failbit);
@@ -37,8 +52,9 @@ std::string digest(std::string_view bytes) {
 } // namespace
 int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN);
-    if(argc != 7) {
-        std::cerr << "SERVER STORE CASES_JSON RUN_ROOT WORKER_2026_3 WORKER_2026_2 required (use - to omit a worker)\n";
+    if(argc != 7 && argc != 8) {
+        std::cerr << "SERVER STORE CASES_JSON RUN_ROOT WORKER_2026_3 WORKER_2026_2 [WORKER_2026_4] required (use - to "
+                     "omit a worker)\n";
         return 2;
     }
     return ngm::check::run([&] {
@@ -64,14 +80,14 @@ int main(int argc, char** argv) {
         report["workers"] = Json::object();
         std::vector<std::string> server_arguments{
             "--artifact-root", store.string(), "--artifact-max-bytes", "0", "--artifact-max-age-seconds", "0"};
-        for(unsigned index = 0; index < 2; ++index) {
+        for(int index = 0; index < argc - 5; ++index) {
             const std::string path = argv[5 + index];
             if(path.empty() || path == "-")
                 continue;
-            const std::string profile = index == 0 ? "2026_3" : "2026_2";
+            const auto& profile = profiles.at(index);
             const auto worker = fs::canonical(path);
-            report["workers"][profile] = {{"path", worker.string()}, {"sha256", ngm::sha256_file(worker)}};
-            server_arguments.push_back(index == 0 ? "--resource-worker-2026-3" : "--resource-worker-2026-2");
+            report["workers"][profile.key] = {{"path", worker.string()}, {"sha256", ngm::sha256_file(worker)}};
+            server_arguments.push_back(profile.option);
             server_arguments.push_back(worker.string());
         }
         require(!report.at("workers").empty(), "at least one explicit worker");
@@ -157,14 +173,13 @@ int main(int argc, char** argv) {
                                 "Resource reference") != std::string::npos,
                             "unknown resource reference refused");
                     const auto profile = item.at("profile").get<std::string>();
-                    require(profile == "2026_3" || profile == "2026_2", "known oracle producer profile");
-                    const auto version = profile == "2026_3" ? "2026.3.1.0" : "2026.2.0.0";
-                    const auto build = profile == "2026_3" ? "38722833" : "37991608";
-                    const auto helper = profile == "2026_3" ? "nsight-2026.3.1-build-38722833-linux-x86_64"
-                                                            : "nsight-2026.2.0-build-37991608-linux-x86_64";
+                    const auto oracle = std::find_if(profiles.begin(), profiles.end(),
+                                                     [&](const auto& candidate) { return profile == candidate.key; });
+                    require(oracle != profiles.end(), "known oracle producer profile");
+                    const auto helper = oracle->helper;
                     for(const auto* tool : {"capture_tool", "replay_tool", "cli_tool"})
-                        require(first.at("producer").at(tool).at("version") == version &&
-                                    first.at("producer").at(tool).at("build") == build,
+                        require(first.at("producer").at(tool).at("version") == oracle->version &&
+                                    first.at("producer").at(tool).at("build") == oracle->build,
                                 "exact oracle producer tuple");
                     const auto index = Json::parse(
                         ngm::read_regular_file(store / "bundles" / id / "derived/cpp-project.json", 1024 * 1024));

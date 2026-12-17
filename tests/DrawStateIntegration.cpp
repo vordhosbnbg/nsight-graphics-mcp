@@ -101,6 +101,14 @@ std::string hex(const std::string& bytes) {
     }
     return result;
 }
+const char* reader_option(const Json& captured) {
+    const auto& index = captured.at("cases").at(0).at("index");
+    if(index.at("nsight_version") == "2026.4.1" && index.at("nsight_version_build_id") == 39480173)
+        return "--resource-worker-2026-4";
+    require(index.at("nsight_version") == "2026.3.1" && index.at("nsight_version_build_id") == 38722833,
+            "qualified draw-state release");
+    return "--resource-worker-2026-3";
+}
 void verify_mcp(const fs::path& server, const fs::path& worker, const fs::path& run) {
     inspect_retained(run);
     const auto captured = load(run / "report.json");
@@ -121,7 +129,7 @@ void verify_mcp(const fs::path& server, const fs::path& worker, const fs::path& 
     for(unsigned pass = 0; pass < 2; ++pass) {
         ngm::check::mcp::Client client(
             server, "/usr/bin:/bin",
-            {"--artifact-root", (run / "store").string(), "--resource-worker-2026-3", worker.string()}, false, {},
+            {"--artifact-root", (run / "store").string(), reader_option(captured), worker.string()}, false, {},
             {30s, 30s});
         int sequence = 1;
         const auto request = [&](const char* method, const Json& params) {
@@ -262,7 +270,7 @@ void verify_push_mcp(const fs::path& server, const fs::path& worker, const fs::p
     for(unsigned pass = 0; pass < 2; ++pass) {
         ngm::check::mcp::Client client(
             server, "/usr/bin:/bin",
-            {"--artifact-root", (run / "store").string(), "--resource-worker-2026-3", worker.string()}, false, {},
+            {"--artifact-root", (run / "store").string(), reader_option(captured), worker.string()}, false, {},
             {30s, 30s});
         int sequence = 1;
         const auto request = [&](const char* method, const Json& params) {

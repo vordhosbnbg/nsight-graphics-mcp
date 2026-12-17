@@ -30,7 +30,8 @@ function(ngm_configure_fixture_sdk target)
         endforeach()
         string(SHA256 bundle_hash "${fingerprint}")
         # Exact observed source bundles; labels are not inferred from directory names.
-        if(bundle_hash STREQUAL "2acf4cc605a651ae7f0db91a5417b569aedf76763f9ebbac06c144ac455505b6")
+        if(bundle_hash STREQUAL "2acf4cc605a651ae7f0db91a5417b569aedf76763f9ebbac06c144ac455505b6" OR
+           bundle_hash STREQUAL "7033ca49c2cd5de80fca1d45ca6e59a66808f01409e664a98ad1dea382900f74")
             set(sdk_version "0.9.2")
         elseif(bundle_hash STREQUAL "73ac6585967dc22cd66d6d0e8b4d8ed8a3791a7b399f7824d28566ad79e556c5")
             set(sdk_version "0.9.0")

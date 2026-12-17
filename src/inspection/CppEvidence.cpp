@@ -255,6 +255,8 @@ const std::set<std::string_view> value_types{"VkPhysicalDeviceVulkan13Features",
                                              "VkRenderingFlags",
                                              "VkPipelineRenderingCreateInfo",
                                              "VkFormat",
+                                             "VkFramebufferCreateInfo",
+                                             "VkFramebufferCreateFlags",
                                              "VkImageView",
                                              "VkImageViewCreateInfo",
                                              "VkImageViewCreateFlags",
@@ -525,6 +527,41 @@ struct Creation {
     Body content;
     Call invocation;
 };
+// A framebuffer consumes image views without defining or changing them. Accept
+// only the observed literal attachment array and its single creation call.
+// No framebuffer or attachment state is inferred from this sibling.
+bool framebuffer_inputs(const Document& d, std::size_t opening) {
+    const auto parsed = body(d, opening, false);
+    if(parsed.declarations.size() != 2 || parsed.calls.size() != 1)
+        return false;
+    const auto& create = parsed.calls.front();
+    if(create.name != "VulkanReplay_CreateFramebuffer" || create.args.size() != 4 ||
+       create.end + 1 != d.tokens[opening].pair)
+        return false;
+    uid(expr(d, create.args[0]), "VkDevice_uid_");
+    uid(expr(d, create.args[3]), "& VkFramebuffer_uid_");
+    const auto info_name = expr(d, create.args[1]);
+    const auto fields = initializer(d, parsed, info_name, "VkFramebufferCreateInfo", create.at);
+    if(expr(d, create.args[2]) != "nullptr" || fields.size() != 9 ||
+       expr(d, fields[0]) != "VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO" || expr(d, fields[1]) != "nullptr" ||
+       expr(d, fields[2]) != "VkFramebufferCreateFlags ( 0 )")
+        return false;
+    uid(expr(d, fields[3]), "VkRenderPass_uid_");
+    const auto views = parsed.declarations.find(expr(d, fields[5]));
+    if(views == parsed.declarations.end() || views->second.type != "VkImageView" ||
+       views->second.scope.second >= parsed.declarations.at(info_name).scope.first || views->second.elements.empty() ||
+       views->second.elements.size() != integer(expr(d, fields[4])))
+        return false;
+    for(const auto element : views->second.elements)
+        uid(expr(d, element), "VkImageView_uid_");
+    for(auto i : {6, 7, 8}) {
+        const auto dimension = integer(expr(d, fields[i]));
+        if(dimension == 0 || dimension > UINT32_MAX)
+            return false;
+    }
+    return true;
+}
+
 // Resource setup includes generated window-system and allocation helpers that
 // are unrelated to pipeline/shader creation. Still reject unknown executable
 // helpers and unmodeled references to the handles we join, including sibling
@@ -775,7 +812,7 @@ bool qualified_resource_sibling(const Document& d, std::size_t opening, bool sta
               "creation sibling must have one creation and an optional descriptor registration");
         return true;
     }
-    return !relevant_handle;
+    return !relevant_handle || (state && framebuffer_inputs(d, opening));
 }
 std::map<std::string, Creation> creations(const std::vector<Document>& docs, Json& unsupported, ResultBudget& budget,
                                           bool state = false) {

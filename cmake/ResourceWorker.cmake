@@ -1,5 +1,6 @@
 # Optional generated helpers are outputs of the separately installed Nsight
 # toolchain. No acquisition, generated build scripts, or runtime compiler.
+set(NGM_RESOURCE_HELPERS_2026_4 "" CACHE PATH "Generated C++ helper directory from qualified Nsight 2026.4")
 set(NGM_RESOURCE_HELPERS_2026_3 "" CACHE PATH "Generated C++ helper directory from qualified Nsight 2026.3")
 set(NGM_RESOURCE_HELPERS_2026_2 "" CACHE PATH "Generated C++ helper directory from qualified Nsight 2026.2")
 
@@ -8,14 +9,18 @@ function(ngm_add_resource_workers)
     target_include_directories(ngm_worker_confinement PUBLIC "${PROJECT_SOURCE_DIR}/include")
     ngm_first_party(ngm_worker_confinement)
     set(expected_profiles "{}")
-    foreach(profile IN ITEMS 2026_3 2026_2)
-        if(profile STREQUAL "2026_3")
+    foreach(profile IN ITEMS 2026_4 2026_3 2026_2)
+        if(profile STREQUAL "2026_3" OR profile STREQUAL "2026_4")
             set(hashes c0297095e1a7e728688b6288dc8a7dcf455c54ad0af4c2e5f8ba6ce05bbfd687
                 b3c8689f67cdfe2ef0b529f90953bd0ceb17589b8444c98e34f26dd15281c7da
                 dc1ec0e3738e4f1650d90625fd2ee304be187afe5ac3d43b2a88b666618ce1b4
                 cd79e92f6b783b1f0b884cc1ba5fb0740a8cbf027f9eca52b731636dc8d32ab0
                 de074900baba02ca4ee46580d5b7bfee87f7902c544fef7eb06c0f107f27a0e6)
-            set(identity nsight-2026.3.1-build-38722833-linux-x86_64)
+            if(profile STREQUAL "2026_4")
+                set(identity nsight-2026.4.1-build-39480173-linux-x86_64)
+            else()
+                set(identity nsight-2026.3.1-build-38722833-linux-x86_64)
+            endif()
         else()
             set(hashes 8a5dc3b886288f534babbcfb0e26844a1c0cc78fc98cf296e76c31edb4ea9227
                 0d1c7a3011cfc0732505ad3fdfeb495a6541494162b1f6f45c41255d375f3f45

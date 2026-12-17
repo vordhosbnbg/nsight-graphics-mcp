@@ -144,7 +144,7 @@ struct NsightCppCaptureResult {
     std::vector<std::filesystem::path> source_files;
 };
 
-// Documented Generate C++ Capture on the two explicitly qualified Vulkan
+// Documented Generate C++ Capture on the explicitly qualified Vulkan
 // producers. Uses the same safe-token argument boundary as graphics capture.
 // Success checks one project, matching metadata, required regular source/data
 // files, and BMP framing. It does not compile source, decode data.bin, execute
@@ -167,7 +167,7 @@ struct NsightProfileResult {
     std::filesystem::path reproduction_file;
     std::map<std::string, std::filesystem::path> tables;
 };
-// GPU Trace auto-export on the two observed producer profiles. Always leaves
+// GPU Trace auto-export on the observed producer profiles. Always leaves
 // clocks unaltered, disables screenshots and uses a fresh target. No permission
 // changes, GPU replay, private-format parsing or inferred metric units.
 NsightProfileResult run_nsight_profile(const NsightInstallation& installation, const NsightProfileOptions& options,
@@ -204,7 +204,7 @@ NsightOperationResult run_nsight_capture(const NsightInstallation& installation,
                                          std::stop_token stop = {});
 
 // Executes a fresh matching replayer, never a metadata-only export. Success is
-// qualified against retained 2026.3 initialization/completion markers and owned
+// qualified against retained 2026.3/2026.4 initialization/completion markers and owned
 // cleanup. It does not assert pixel correctness, event state or timing units.
 NsightOperationResult run_nsight_replay(const NsightInstallation& installation, const NsightReplayOptions& options,
                                         std::stop_token stop = {});

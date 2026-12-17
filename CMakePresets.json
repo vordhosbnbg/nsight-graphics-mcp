@@ -36,6 +36,9 @@
       "cacheVariables": {
         "CMAKE_INSTALL_PREFIX": "/usr",
         "NGM_ENABLE_ARCH_PACKAGING": "ON",
+        "NGM_RESOURCE_HELPERS_2026_4": "",
+        "NGM_DESCRIPTOR_HELPERS_2026_4": "",
+        "NGM_DESCRIPTOR_HELPERS_2026_3": "",
         "NGM_RESOURCE_HELPERS_2026_3": "",
         "NGM_RESOURCE_HELPERS_2026_2": "",
         "NGM_NSIGHT_SDK_ROOT": ""

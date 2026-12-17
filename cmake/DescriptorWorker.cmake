@@ -1,4 +1,5 @@
 # Owner-approved 2026-10-15 seven-file extension. No generated replay is built.
+set(NGM_DESCRIPTOR_HELPERS_2026_4 "" CACHE PATH "Exact generated 2026.4 descriptor helper directory")
 set(NGM_DESCRIPTOR_HELPERS_2026_3 "" CACHE PATH "Exact generated 2026.3 descriptor helper directory")
 
 function(ngm_descriptor_replace variable before after)
@@ -18,6 +19,19 @@ function(ngm_descriptor_replace variable before after)
 endfunction()
 
 function(ngm_add_descriptor_worker)
+    ngm_descriptor_profile(2026_3 "nsight-2026.3.1-build-38722833-linux-x86_64-descriptor-bounds-v1" older)
+    ngm_descriptor_profile(2026_4 "nsight-2026.4.1-build-39480173-linux-x86_64-descriptor-bounds-v1" newer)
+    set(profiles "{}")
+    string(JSON profiles SET "${profiles}" "2026_3" "${older}")
+    string(JSON profiles SET "${profiles}" "2026_4" "${newer}")
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/DescriptorProfiles.hpp" CONTENT
+        "#pragma once\nnamespace ngm { inline constexpr char descriptor_profiles_json[] = R\"ngm_descriptor(${profiles})ngm_descriptor\"; }\n" @ONLY)
+    target_include_directories(ngm_inspection PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+endfunction()
+
+# Both qualified exports have byte-identical originals. Verify the full closure
+# and instrumented outputs independently for each selected worker.
+function(ngm_descriptor_profile key profile result)
     set(names ReadOnlyDatabase.cpp ReadOnlyDatabase.h DataScope.cpp DataScope.h DllCommon.h
         VulkanStructHydrator.cpp VulkanStructHydrator.h)
     set(hashes c0297095e1a7e728688b6288dc8a7dcf455c54ad0af4c2e5f8ba6ce05bbfd687
@@ -27,7 +41,6 @@ function(ngm_add_descriptor_worker)
         de074900baba02ca4ee46580d5b7bfee87f7902c544fef7eb06c0f107f27a0e6
         1e68e3163910a896250b1290c9aaf7e6cd27079bb0a649724de55e667edf534a
         34a9c79394a6dae41e785202aeaceb927e614966389002648a70b7e62d064c3d)
-    set(profile "nsight-2026.3.1-build-38722833-linux-x86_64-descriptor-bounds-v1")
     set(expected_header_sha "2edf95461d138df834f578a93b39852b3e7152786dfa080b368ccc025fcaeb5e")
     set(expected_cpp_sha "50596f650f16fe78657611b8eb29dc6deb26fe2b9ed4ed38029ea31b62889f72")
     set(expected_patch_sha "521311fa3521fa4e44c625e191f78e73872af729df0df5caedfe8f89d552e1a0")
@@ -40,24 +53,23 @@ function(ngm_add_descriptor_worker)
         string(JSON expected_original SET "${expected_original}" "${name}" "\"${digest}\"")
     endforeach()
     set(expected "{\"schema_version\":1,\"profile\":\"${profile}\",\"original_files\":${expected_original},\"instrumented_files\":{\"VulkanStructHydrator.h\":\"${expected_header_sha}\",\"VulkanStructHydrator.cpp\":\"${expected_cpp_sha}\"},\"bounds_sha256\":\"${bounds_sha}\",\"recipe_sha256\":\"${recipe_sha}\",\"patch_sha256\":\"${expected_patch_sha}\"}")
-    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/DescriptorProfiles.hpp" CONTENT
-        "#pragma once\nnamespace ngm { inline constexpr char descriptor_profile_json[] = R\"ngm_descriptor(${expected})ngm_descriptor\"; }\n" @ONLY)
-    target_include_directories(ngm_inspection PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    if(NOT NGM_DESCRIPTOR_HELPERS_2026_3)
+    set(${result} "${expected}" PARENT_SCOPE)
+    set(root "${NGM_DESCRIPTOR_HELPERS_${key}}")
+    if(NOT root)
         return()
     endif()
-    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" OR NOT IS_ABSOLUTE "${NGM_DESCRIPTOR_HELPERS_2026_3}")
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$" OR NOT IS_ABSOLUTE "${root}")
         message(FATAL_ERROR "Descriptor worker needs Linux x86-64 and an absolute helper directory")
     endif()
-    set(snapshot "${CMAKE_CURRENT_BINARY_DIR}/generated/descriptor-worker-2026_3")
+    set(snapshot "${CMAKE_CURRENT_BINARY_DIR}/generated/descriptor-worker-${key}")
     file(MAKE_DIRECTORY "${snapshot}/original" "${snapshot}/instrumented")
     set(original "{}")
     foreach(index RANGE 0 6)
         list(GET names ${index} name)
         list(GET hashes ${index} expected)
-        set(source "${NGM_DESCRIPTOR_HELPERS_2026_3}/${name}")
+        set(source "${root}/${name}")
         if(name STREQUAL "VulkanStructHydrator.h" AND NOT EXISTS "${source}")
-            set(source "${NGM_DESCRIPTOR_HELPERS_2026_3}/include/${name}")
+            set(source "${root}/include/${name}")
         endif()
         if(NOT EXISTS "${source}" OR IS_SYMLINK "${source}" OR IS_DIRECTORY "${source}")
             message(FATAL_ERROR "Missing regular descriptor helper ${source}")
@@ -125,17 +137,17 @@ function(ngm_add_descriptor_worker)
     file(CONFIGURE OUTPUT "${snapshot}/profile.json" CONTENT "${manifest}\n" @ONLY)
     file(CONFIGURE OUTPUT "${snapshot}/DescriptorWorkerBuild.hpp" CONTENT
         "#pragma once\nnamespace ngm { inline constexpr char descriptor_worker_build_json[] = R\"ngm_worker(${manifest})ngm_worker\"; inline constexpr char descriptor_worker_profile[] = \"${profile}\"; }\n" @ONLY)
-    add_library(ngm_descriptor_helper_2026_3 STATIC EXCLUDE_FROM_ALL
+    add_library(ngm_descriptor_helper_${key} STATIC EXCLUDE_FROM_ALL
         "${snapshot}/original/ReadOnlyDatabase.cpp" "${snapshot}/original/DataScope.cpp"
         "${snapshot}/instrumented/VulkanStructHydrator.cpp")
-    target_compile_features(ngm_descriptor_helper_2026_3 PRIVATE cxx_std_20)
-    target_include_directories(ngm_descriptor_helper_2026_3 SYSTEM PUBLIC
+    target_compile_features(ngm_descriptor_helper_${key} PRIVATE cxx_std_20)
+    target_include_directories(ngm_descriptor_helper_${key} SYSTEM PUBLIC
         "${snapshot}/instrumented" "${snapshot}/original")
-    target_include_directories(ngm_descriptor_helper_2026_3 PUBLIC "${snapshot}/support")
-    target_link_libraries(ngm_descriptor_helper_2026_3 PUBLIC Vulkan::Headers)
-    add_executable(ngm-descriptor-worker-2026_3 EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/src/inspection/DescriptorWorker.cpp")
-    target_include_directories(ngm-descriptor-worker-2026_3 PRIVATE "${snapshot}")
-    target_link_libraries(ngm-descriptor-worker-2026_3 PRIVATE ngm_core ngm_worker_confinement
-        ngm_descriptor_helper_2026_3 nlohmann_json::nlohmann_json)
-    ngm_first_party(ngm-descriptor-worker-2026_3)
+    target_include_directories(ngm_descriptor_helper_${key} PUBLIC "${snapshot}/support")
+    target_link_libraries(ngm_descriptor_helper_${key} PUBLIC Vulkan::Headers)
+    add_executable(ngm-descriptor-worker-${key} EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/src/inspection/DescriptorWorker.cpp")
+    target_include_directories(ngm-descriptor-worker-${key} PRIVATE "${snapshot}")
+    target_link_libraries(ngm-descriptor-worker-${key} PRIVATE ngm_core ngm_worker_confinement
+        ngm_descriptor_helper_${key} nlohmann_json::nlohmann_json)
+    ngm_first_party(ngm-descriptor-worker-${key})
 endfunction()

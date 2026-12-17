@@ -6,20 +6,26 @@ Use each installation's matching CLI/replay tools and SDK. Directory names alone
 do not establish a version. This matrix records demonstrated scope, not a promise
 about every workload or later tool release.
 
-| Interface | Nsight 2026.3.1.0 / build 38722833 | Nsight 2026.2.0.0 / build 37991608 |
-| --- | --- | --- |
-| Windowed Vulkan capture/export and visual source repair | Qualified | Qualified |
-| Optional basic application SDK boundaries | SDK 0.9.2 | SDK 0.9.0 |
-| Generated C++/serialized byte reads | Qualified matching helper profile | Qualified matching helper profile |
-| No-presentation VK_EXT_frame_boundary compute capture | Qualified | Unsupported on measured injection path |
-| Live GPU Trace and repeated profile comparison | Qualified measured workload | Qualified measured workload |
-| Recorded source state, descriptor hydration and typed uniform model | Qualified supported subset | Unqualified |
-| Application-reported instrumented fragment traces | Qualified fixture | Unqualified |
-| Standalone GPU replay and saved draw timing association | Qualified supported subset | Unqualified |
+| Interface | 2026.4.1.0 / build 39480173 | 2026.3.1.0 / build 38722833 | 2026.2.0.0 / build 37991608 |
+| --- | --- | --- | --- |
+| Windowed Vulkan capture/export and visual source repair | Qualified | Qualified | Qualified |
+| Optional basic application SDK boundaries | SDK 0.9.2 | SDK 0.9.2 | SDK 0.9.0 |
+| Generated C++/serialized byte reads | Matching helper profile | Matching helper profile | Matching helper profile |
+| No-presentation VK_EXT_frame_boundary compute capture | Qualified | Qualified | Unsupported on measured injection path |
+| Live GPU Trace and repeated profile comparison | Measured workload | Measured workload | Measured workload |
+| Recorded source state, descriptor hydration and typed uniform model | Supported subset | Supported subset | Unqualified |
+| Application-reported instrumented fragment traces | Qualified fixture | Qualified fixture | Unqualified |
+| Standalone GPU replay and saved draw timing association | Supported subset | Supported subset | Unqualified |
 
-The measured host is Linux x86-64, RTX 3080 Ti, driver 615.71.09 and KDE
-Wayland through Xwayland/XCB. Source builds have been exercised with GCC 16.2.1
-and libstdc++; other hardware/driver/compiler combinations need their own checks.
+The measured host is Linux x86-64, RTX 3080 Ti and KDE Wayland through
+Xwayland/XCB. Tests used driver 620.85.02 for 2026.4 and 615.71.09 for the
+earlier releases unless noted. Source builds used GCC 16.2.1 and libstdc++.
+Other hardware, drivers and compilers need their own checks.
+
+The 2026.4 checks used the repository's Vulkan fixture. They covered
+single- and three-interval replay, per-action profiling, labelled marker
+ranges and saved timing association for unambiguous calls. The Training
+workload observations below apply to the earlier producer only.
 
 ## Interpretation limits
 
@@ -62,7 +68,7 @@ and libstdc++; other hardware/driver/compiler combinations need their own checks
   separate. Application-side instrumentation remains optional.
 - `capture_shader_trace` reads optional application-reported instrumented fragment
   values, with bounded raw-word decoding, selection and retained file/launch
-  provenance. A fresh 2026.3.1.0 capture on RTX 3080 Ti / driver 615.78.08 passes
+  provenance. Both 2026.4.1.0 and 2026.3.1.0 (driver 615.78.08) pass
   the fixture's independent value oracle and byte-exact same-frame ordinary
   reference comparison. Standalone Khronos synchronization validation reports no
   errors. This qualifies the instrumented fixture; arbitrary producer claims,
@@ -94,7 +100,11 @@ and libstdc++; other hardware/driver/compiler combinations need their own checks
   on the qualified ngfx discovery path; capture/profile failures still need their own handling.
 - Counter collection needs operator-provided profiling access. The product never
   changes permissions, clocks, drivers or desktop settings. HES is not qualified
-  on the measured Ampere GPU; requesting it can refuse.
+  on the measured Ampere GPU and requesting it can fail. A monitoring application
+  may already hold the profiler. On driver 620.85.02 GPU Trace failed with
+  `NV_ERR_STATE_IN_USE` while ProcGlass collected NVIDIA performance counters.
+  Pausing that collection allowed GPU Trace to run as the normal user. Check
+  profiler ownership before attributing a collection failure to permissions.
 - Driver libraries must match the loaded kernel driver. A mismatch can break
   Vulkan/NVML before capture. A validated process-local library/ICD overlay may
   be supplied through launch_environment; it does not change system configuration.

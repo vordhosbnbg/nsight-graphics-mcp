@@ -146,7 +146,8 @@ void coverage(const Json& result, std::size_t available, std::size_t unavailable
 } // namespace
 int main(int argc, char** argv) {
     return ngm::check::run([&] {
-        require(argc == 2, "Nsight process stand-in required");
+        const bool newer = argc == 3 && std::string_view(argv[2]) == "2026.4";
+        require(argc == 2 || newer, "Nsight process stand-in and optional 2026.4 required");
         Scratch scratch;
         ngm::CaptureServiceOptions options;
         options.nsight_root = scratch.path / "installation";
@@ -154,6 +155,8 @@ int main(int argc, char** argv) {
         options.environment = {{"NGM_TARGET_RECORD", (scratch.path / "targets.txt").string()},
                                {"NGM_STANDIN_CPP_MODE", "timing-analysis"},
                                {"NGM_STANDIN_PROFILE_MODE", "timing-analysis"}};
+        if(newer)
+            options.environment["NGM_STANDIN_2026_4"] = "1";
         const auto install = *options.nsight_root / "host/linux-desktop-nomad-x64";
         fs::create_directories(install);
         for(const auto* name : {"ngfx", "ngfx-capture", "ngfx-replay", "ngfx-replay.bin"})
@@ -198,6 +201,18 @@ int main(int argc, char** argv) {
             ngm::ReplayTimingInspection reader(store);
             stable = reader.draws(ids, 0, 100);
             coverage(stable, 12, 0);
+            require(stable.at("correlation_profile") == (newer
+                                                             ? "nsight-2026.4.1-build-39480173-replay-marker-call-v1"
+                                                             : "nsight-2026.3.1-build-38722833-replay-marker-call-v1"),
+                    "correlation retains the exact capture release");
+            const auto mixed = clone(store, single, [&](Copy& c) {
+                for(auto* doc : {&c.report, &c.manifest}) {
+                    auto& replay = doc->at("nsight").at("replay");
+                    replay["version"] = newer ? "2026.3.1.0" : "2026.4.1.0";
+                    replay["build"] = newer ? "38722833" : "39480173";
+                }
+            });
+            rejected([&] { reader.draws({mixed}); });
             coverage(reader.draws({single}), 4, 0);
             const std::array expected{1.25, 2.5, 3.75, 4.5};
             for(std::size_t i = 0; i < 12; ++i)

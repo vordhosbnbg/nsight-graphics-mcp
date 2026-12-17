@@ -127,6 +127,10 @@ int main(int argc, char** argv) {
         return 0;
     }
     const bool is_cli = name == "ngfx";
+    const bool newer = environment("NGM_STANDIN_2026_4") == "1";
+    const auto cli_version = newer ? "2026.4.1.0" : "2026.3.1.0";
+    const auto metadata_version = newer ? "2026.4.1" : "2026.3.1";
+    const auto build_id = newer ? "39480173" : "38722833";
     const bool capture = name == "ngfx-capture";
     const auto expected_data_dirs = environment("NGM_EXPECT_XDG_DATA_DIRS");
     if(!expected_data_dirs.empty() && environment("XDG_DATA_DIRS") != expected_data_dirs) {
@@ -142,8 +146,8 @@ int main(int argc, char** argv) {
             }
             const bool mismatch = environment("NGM_MISMATCH_TOOL") == name;
             const bool old = environment("NGM_PROFILE_OLD_RELEASE") == "1";
-            const auto version = mismatch ? "2025.1.0.0" : old ? "2026.2.0.0" : "2026.3.1.0";
-            const auto build = environment("NGM_MISMATCH_BUILD") == name ? "99999999" : old ? "37991608" : "38722833";
+            const auto version = mismatch ? "2025.1.0.0" : old ? "2026.2.0.0" : cli_version;
+            const auto build = environment("NGM_MISMATCH_BUILD") == name ? "99999999" : old ? "37991608" : build_id;
             std::cout << (is_cli ? "Version " : "Version: ") << version << " (build " << build << ") (stand-in)\n";
         }
         return is_cli || environment("NGM_DISCOVERY_EXIT_ONE_TOOL") == name ? 1 : 0;
@@ -255,8 +259,8 @@ int main(int argc, char** argv) {
             << "Product Version\t"
             << (mode == "wrong-producer" ? "2026.9.0.0"
                 : old                    ? "2026.2.0.0"
-                                         : "2026.3.1.0")
-            << " (build " << (old ? "37991608" : "38722833") << ") (public-release)\n"
+                                         : cli_version)
+            << " (build " << (old ? "37991608" : build_id) << ") (public-release)\n"
             << "Device Name\tCPU stand-in (not GPU evidence)" << value(target_options, "--profile-gpu")
             << "\nDriver Version\tsynthetic" << value(target_options, "--profile-driver") << "\nAPI\tVulkan\n"
             << "GPU Clocks\t" << (mode == "settings" ? "Base" : "Unaltered") << "\nMetric Set\t"
@@ -422,8 +426,9 @@ int main(int argc, char** argv) {
         }
         {
             std::ofstream metadata(project / "metadata.json");
-            metadata << R"({"metadata_version":1,"nsight_version":"2026.3.1","nsight_version_build_id":)"
-                     << (mode == "wrong-producer" ? "42" : "38722833") << R"(,"primary_api":"vulkan","primary_gpu":")"
+            metadata << R"({"metadata_version":1,"nsight_version":")" << metadata_version
+                     << R"(","nsight_version_build_id":)" << (mode == "wrong-producer" ? "42" : build_id)
+                     << R"(,"primary_api":"vulkan","primary_gpu":")"
                      << (mode == "timing-analysis" ? "CPU stand-in (not GPU evidence)" : "CPU stand-in")
                      << R"(",)"
                         R"("project_filename":"cpu-synthetic-project","has_unsupported_operation":false)"
@@ -541,7 +546,9 @@ int main(int argc, char** argv) {
             }
         }
         std::cout
-            << R"({"metadata_version":1,"nsight_version":"2026.3.1","nsight_version_build_id":"38722833",)"
+            << R"({"metadata_version":1,"nsight_version":")" << metadata_version << R"(","nsight_version_build_id":")"
+            << build_id
+            << R"(",)"
                R"("primary_api":"Vulkan","process_name":"synthetic-cpu-target",)"
                R"("process_command_line":"synthetic-private-argv","process_environment":["synthetic-private-env"],)"
                R"("_metadata_collection_":{"warnings":["Synthetic stand-in; no GPU or Nsight validation"]})";

@@ -105,17 +105,25 @@ and DllCommon.h. Descriptor reads additionally require VulkanStructHydrator.cpp/
 
 ```sh
 cmake --preset linux-gcc-debug \
-  -DNGM_RESOURCE_HELPERS_2026_3=/absolute/CppCapture/project \
-  -DNGM_DESCRIPTOR_HELPERS_2026_3=/absolute/CppCapture/project
+  -DNGM_RESOURCE_HELPERS_2026_4=/absolute/CppCapture/project \
+  -DNGM_DESCRIPTOR_HELPERS_2026_4=/absolute/CppCapture/project
 cmake --build --preset linux-gcc-debug \
-  --target ngm-resource-worker-2026_3 ngm-descriptor-worker-2026_3
+  --target ngm-resource-worker-2026_4 ngm-descriptor-worker-2026_4
 ```
 
-The 2026.2 resource option/target use suffix 2026_2; descriptor hydration is
-qualified only for the matching 2026.3 profile. CMake copies/checks the five or
-seven files, applies the descriptor bounds instrumentation in isolation and
-compiles only that approved closure. Never build generated application/replay
-sources or generated build scripts. --profile reports a worker's compiled identity.
+Use suffix `2026_3` for both 2026.3 workers and `2026_2` for the 2026.2
+resource worker. The five resource inputs and two additional descriptor inputs
+match byte-for-byte on the qualified 2026.3 and 2026.4 exports. Each release
+has a separate worker identity. CMake verifies the inputs and applies the
+descriptor bounds instrumentation in isolation. Rebuild descriptor workers
+when the recipe changes because the server checks its fingerprint too.
+`--profile` reports a worker's compiled identity.
+
+The [release table](../include/ngm/NsightRelease.hpp) binds CLI and metadata
+versions to exact builds, worker keys and supported operations. Typed uniform
+reads also check release-specific fingerprints for `VulkanReplay.cpp` and
+the canonicalized `ReplayProcedures.cpp`. These files are inspected as text.
+Never compile generated application/replay sources or run generated build scripts.
 
 Workers require Landlock ABI 3 and seccomp before database parsing, with bounded
 memory, CPU, file output and parent wall time. Unsupported confinement refuses.
@@ -152,8 +160,9 @@ cmake --preset linux-gcc-debug -DNGM_NSIGHT_SDK_ROOT=/absolute/NsightGraphicsSDK
 cmake --build --preset linux-gcc-debug
 ```
 
-The SDK-free default is unchanged. Only qualified header bundles are accepted;
-no SDK download occurs. Initialize before Vulkan instance creation. The fixture's
+The SDK-free default is unchanged. The two qualified SDK 0.9.2 installations
+have different header bundle hashes. Use the SDK shipped with the selected
+Nsight release. No SDK download occurs. Initialize before Vulkan instance creation. The fixture's
 --sdk-first-boundary-frame N enables SDK calls for that launch; capture uses
 delimiter: "graphics_capture_api". Leave at least two later application frames.
 SDK compilation does not prove a runtime boundary works for an arbitrary workload.

@@ -1,6 +1,7 @@
 #include "ngm/Hash.hpp"
 #include "ngm/Inspection.hpp"
 #include "ngm/NsightEvidence.hpp"
+#include "ngm/NsightRelease.hpp"
 #include "ngm/ProfileSettings.hpp"
 #include "ngm/ReplayTiming.hpp"
 
@@ -16,7 +17,6 @@ using Error = InspectionErrorCode;
 namespace fs = std::filesystem;
 constexpr std::size_t json_bound = 2U * 1024U * 1024U;
 constexpr std::size_t hash_budget = 512U * 1024U * 1024U;
-constexpr const char* profile_name = "nsight-2026.3.1-build-38722833-replay-marker-call-v1";
 [[noreturn]] void fail(Error code, const std::string& message) {
     throw InspectionError(code, message);
 }
@@ -77,9 +77,9 @@ void successful(const Json& operation) {
                 p.at("cleanup_confirmed") == true && p.at("error") == "",
             "Operation lacks successful owned cleanup");
 }
-Json metadata_identity(const NsightMetadata& m) {
-    require(m.nsight_version == "2026.3.1" && m.nsight_version_build_id == "38722833" && m.primary_api == "Vulkan" &&
-                m.has_unsupported_operation != true,
+Json metadata_identity(const NsightMetadata& m, const NsightRelease& release) {
+    require(m.nsight_version == release.metadata_version && m.nsight_version_build_id == release.build &&
+                m.primary_api == "Vulkan" && m.has_unsupported_operation != true,
             "Input metadata is outside the qualified Vulkan producer");
     Json result{{"metadata_version", m.metadata_version}};
     const auto add = [&](const char* key, const auto& v) { result[key] = v ? Json(*v) : Json(nullptr); };
@@ -108,6 +108,7 @@ struct Budget {
     }
 };
 struct Analysis {
+    const NsightRelease* release = nullptr;
     ArtifactLease lease;
     ArtifactInfo info;
     std::map<std::string, std::uint64_t> files;
@@ -225,10 +226,13 @@ Analysis open(ArtifactStore& store, const std::string& id, Budget& budget) {
     }
     const auto& nsight = report.at("nsight");
     require(nsight.at("interface_ready") == true, "Timing tools were not qualified");
+    a.release = nsight_release(text(nsight.at("cli"), "version", 64), text(nsight.at("cli"), "build", 64));
+    require(a.release && a.release->replay && a.release->trace_markers, "Unqualified replay timing release");
+    const auto& release = *a.release;
     for(const auto* name : {"cli", "capture", "replay"}) {
         const auto& tool = nsight.at(name);
         require(tool.at("version_valid") == true && tool.at("help_valid") == true &&
-                    tool.at("version") == "2026.3.1.0" && tool.at("build") == "38722833",
+                    tool.at("version") == release.cli_version && tool.at("build") == release.build,
                 "Timing producer is not the qualified matching release");
         for(const auto* key : {"path", "version", "build"})
             require(tool.at(key) == manifest.at("nsight").at(name).at(key), "Retained tool observations disagree");
@@ -269,12 +273,13 @@ Analysis open(ArtifactStore& store, const std::string& id, Budget& budget) {
             "Source metadata has an unqualified interval shape");
     const auto fresh =
         parse_nsight_metadata(read(store, a, "raw/exports/metadata.raw", NsightEvidenceLimits::maximum_bytes, budget));
-    require(metadata_identity(m) == metadata_identity(fresh), "Fresh input header differs from its retained source");
+    require(metadata_identity(m, release) == metadata_identity(fresh, release),
+            "Fresh input header differs from its retained source");
     for(const auto* key : {"path", "version", "build"})
         require(source.at("capture_tool").at(key) == original.at("nsight").at("capture").at(key),
                 "Capture tool provenance differs");
-    require(source.at("capture_tool").at("version") == "2026.3.1.0" &&
-                source.at("capture_tool").at("build") == "38722833",
+    require(source.at("capture_tool").at("version") == release.cli_version &&
+                source.at("capture_tool").at("build") == release.build,
             "Source producer is unsupported");
     successful(report.at("metadata_validation"));
     require(report.at("metadata_validation").at("executable") == nsight.at("replay").at("path") &&
@@ -323,14 +328,15 @@ Analysis open(ArtifactStore& store, const std::string& id, Budget& budget) {
     require(expected.empty(), "C++ fingerprint set omits required inputs");
     const auto cm =
         parse_nsight_cpp_metadata(read(store, a, cpp_metadata_path, NsightEvidenceLimits::maximum_bytes, budget));
-    require(cm.nsight_version == "2026.3.1" && cm.build_id == 38722833 && cm.primary_api == "vulkan" &&
-                !cm.has_unsupported_operation && cpp.at("nsight_version") == cm.nsight_version &&
-                cpp.at("nsight_version_build_id") == cm.build_id && cpp.at("primary_api") == cm.primary_api &&
-                cpp.at("primary_gpu") == cm.primary_gpu && cpp.at("has_unsupported_operation") == false,
+    require(cm.nsight_version == release.metadata_version && std::to_string(cm.build_id) == release.build &&
+                cm.primary_api == "vulkan" && !cm.has_unsupported_operation &&
+                cpp.at("nsight_version") == cm.nsight_version && cpp.at("nsight_version_build_id") == cm.build_id &&
+                cpp.at("primary_api") == cm.primary_api && cpp.at("primary_gpu") == cm.primary_gpu &&
+                cpp.at("has_unsupported_operation") == false,
             "C++ metadata/index producer differs or reports unsupported operations");
     const auto repro_bytes = reference(store, a, profile.at("reproduction"), "raw/profile/", budget);
     const auto repro = parse_profile_reproduction(repro_bytes);
-    require(repro.product_version == "2026.3.1.0 (build 38722833) (public-release)", "Unqualified trace producer");
+    require(repro.product_version == release.trace_version(), "Unqualified trace producer");
     require(profile.at("producer") == repro.product_version && profile.at("gpu") == repro.gpu &&
                 profile.at("driver") == repro.driver && profile.at("settings") == Json(repro.settings),
             "Replay index differs from its raw reproduction export");
@@ -427,7 +433,7 @@ Analysis open(ArtifactStore& store, const std::string& id, Budget& budget) {
     a.parsed = correlate_replay_draws(
         sources, parse_profile_table(tables.at("event_durations"), ProfileTableKind::EventDurations),
         parse_profile_table(tables.at("regime_metrics"), ProfileTableKind::RegimeMetrics,
-                            ProfileTablePolicy::Nsight2026_3RegimeNan));
+                            release.regime_nan ? ProfileTablePolicy::AllowRegimeNan : ProfileTablePolicy::FiniteOnly));
     budget.take(0);
     a.public_info = {{"analysis_id", id},
                      {"interval_index", a.interval},
@@ -463,6 +469,7 @@ Json ReplayTimingInspection::draws(const std::vector<std::string>& ids, std::siz
         std::sort(analyses.begin(), analyses.end(),
                   [](const auto& a, const auto& b) { return a.interval < b.interval; });
         const auto& first = analyses.front();
+        const auto profile_name = first.release->profile("replay-marker-call-v1");
         require(ids.size() == first.count,
                 "Incomplete source interval group: provide every retained interval analysis");
         auto common = first.index.at("requested");

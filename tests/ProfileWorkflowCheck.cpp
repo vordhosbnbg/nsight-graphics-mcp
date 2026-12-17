@@ -181,6 +181,17 @@ int main(int argc, char** argv) {
                         duplicate.at("metrics")[0].at("reason").get<std::string>().find("multiple") !=
                             std::string::npos,
                     "duplicated metric columns do not silently choose a sample");
+            auto newer_options = marker_options;
+            newer_options.artifacts.root = scratch.path / "marker-2026-4-store";
+            newer_options.environment["NGM_STANDIN_2026_4"] = "1";
+            ngm::CaptureService newer_service(newer_options);
+            const auto newer_job = newer_service.capture(selected);
+            require(completed(newer_service, newer_job).state == ngm::JobState::succeeded &&
+                        ngm::ProfileInspection(newer_service.artifacts())
+                                .marker(newer_job.artifact_id, 4)
+                                .at("coverage")
+                                .at("status") == "available",
+                    "matching 2026.4 single-frame export admits a unique marker");
             auto old_options = marker_options;
             old_options.artifacts.root = scratch.path / "marker-old-store";
             old_options.environment["NGM_PROFILE_OLD_RELEASE"] = "1";

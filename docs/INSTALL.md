@@ -46,12 +46,18 @@ Use a writable, user-owned artifact directory separate from source/application
 files. Reconnect after changing configuration and call capabilities. Discovery
 can run without an artifact root; capture/storage tools need one. Select one
 Nsight installation explicitly so capture/replay tools cannot be mixed.
+On Arch installations that provide `/opt/nsight-graphics/latest`, that symlink
+can be the value of `--nsight-root`. The server resolves it at startup. Reconnect
+after upgrading Nsight and check the new version and build against the
+[qualified interfaces](COMPATIBILITY.md#qualified-interfaces).
 
 [Optional helpers](DEVELOPMENT.md#optional-nsight-helpers) enable qualified byte
-and descriptor reads. Add the matching --resource-worker-2026-3,
---resource-worker-2026-2 or --descriptor-worker-2026-3 executable path to server
-arguments. Source listing works without workers; typed draw values need both
-matching resource and descriptor workers.
+and descriptor reads. For 2026.4, add `--resource-worker-2026-4` and
+`--descriptor-worker-2026-4`, each followed by its absolute executable path.
+Use the corresponding `-2026-3` flags for 2026.3. Only `--resource-worker-2026-2`
+is available for 2026.2. Several pairs can coexist for retained captures.
+Source listing works without workers. Typed draw values need both workers
+for the capture's exact producer.
 
 ## Local HTTP service
 

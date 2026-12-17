@@ -423,11 +423,19 @@ void inspect_capture(Session& session, Report& report, const fs::path& store, st
                                                  {"height", height},
                                                  {"frame", application_final_frame}},
                 "pre-call SDK evidence retains this executable, shader bundle, and workload identity");
-        const auto tool_version = source.at("nsight").at("capture").at("version").get<std::string>();
-        const auto sdk_version = tool_version == "2026.3.1.0"   ? "0.9.2"
-                                 : tool_version == "2026.2.0.0" ? "0.9.0"
-                                                                : "unqualified";
-        require(control.at("sdk_build").at("compiled") == true && control.at("sdk_build").at("version") == sdk_version,
+        const auto& tool = source.at("nsight").at("capture");
+        const auto& sdk = control.at("sdk_build");
+        const auto matches = [&](const char* version, const char* build, const char* sdk_version, const char* digest) {
+            return tool.at("version") == version && tool.at("build") == build && sdk.at("version") == sdk_version &&
+                   sdk.at("source_bundle_sha256") == digest;
+        };
+        require(sdk.at("compiled") == true &&
+                    (matches("2026.4.1.0", "39480173", "0.9.2",
+                             "7033ca49c2cd5de80fca1d45ca6e59a66808f01409e664a98ad1dea382900f74") ||
+                     matches("2026.3.1.0", "38722833", "0.9.2",
+                             "2acf4cc605a651ae7f0db91a5417b569aedf76763f9ebbac06c144ac455505b6") ||
+                     matches("2026.2.0.0", "37991608", "0.9.0",
+                             "73ac6585967dc22cd66d6d0e8b4d8ed8a3791a7b399f7824d28566ad79e556c5")),
                 "selected capture tools match the fixture's identified SDK source bundle");
         const auto entered = control.at("boundaries_entered").get<std::uint32_t>();
         const auto completed = control.at("boundaries_completed").get<std::uint32_t>();

@@ -129,6 +129,24 @@ int main() {
         ngm::ArtifactStore store({scratch.path / "store"});
         ngm::InspectionService inspection(store);
         const auto id = publish(store);
+        const auto latest = [&](const char* build) {
+            return publish(store, [&](Json& report, Json& manifest, Json& index, Json& metadata) {
+                for(auto* doc : {&report, &manifest})
+                    for(const auto* name : {"capture", "replay", "cli"}) {
+                        auto& tool = doc->at("nsight").at(name);
+                        tool["version"] = "2026.4.1.0";
+                        tool["build"] = build;
+                    }
+                for(auto* doc : {&metadata, &index}) {
+                    (*doc)["nsight_version"] = "2026.4.1";
+                    (*doc)["nsight_version_build_id"] = 39480173;
+                }
+            });
+        };
+        require(inspection.cpp_draws(latest("39480173")).at("schema_profile") ==
+                    "nsight-2026.4.1-build-39480173-vulkan-cpp",
+                "qualified 2026.4 C++ export");
+        rejected(Error::UnsupportedProducer, [&] { inspection.cpp_draws(latest("38722833")); });
         const auto page = inspection.cpp_source(id, source, 1, 2);
         require(page["lines"].size() == 2 && page["next_line"] == 3 &&
                     page["source"]["sha256"].get<std::string>().size() == 64,
